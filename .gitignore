@@ -1,0 +1,18 @@
+# .NET
+**/bin/
+**/obj/
+*.user
+
+# Node / frontend (also covered by src/Client/.gitignore)
+**/node_modules/
+**/dist/
+
+# IDE
+.vs/
+.vscode/
+*.swp
+
+# Local secrets
+**/appsettings.Development.json
+**/appsettings.Local.json
+**/.env.local
