@@ -49,10 +49,3 @@ export interface RetrieveAvailableLanguagesResult {
   LocaleIds: number[];
 }
 
-/**
- * Attribute types that carry an option set (choice) and are therefore locally translatable. Uses the
- * raw string values Dataverse returns for `AttributeType` (matching `DataverseAPI.AttributeMetadataType`)
- * rather than referencing that ambient enum by value, since `@pptb/types` only ships type declarations
- * with no corresponding runtime module to back an enum value lookup.
- */
-export const OPTION_SET_ATTRIBUTE_TYPES = new Set<string>(["Picklist", "State", "Status", "MultiSelectPicklist"]);

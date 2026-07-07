@@ -1,5 +1,7 @@
 import { Spinner, Text } from "@fluentui/react-components";
+import { useEffect } from "react";
 import { useConnection } from "../../hooks/useConnection";
+import { resetMetadataCache } from "../../services/dataverseService";
 import { ExplorerTree } from "../TableExplorer/ExplorerTree";
 import { TranslationTabs } from "../TranslationGrid/TranslationTabs";
 import { SaveAndPublishButton } from "./SaveAndPublishButton";
@@ -11,6 +13,11 @@ import { TopBar } from "./TopBar";
  */
 export function AppShell() {
   const { connection, isLoading } = useConnection();
+
+  // Cached organization metadata (base language) is only valid per connection.
+  useEffect(() => {
+    resetMetadataCache();
+  }, [connection?.id]);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>

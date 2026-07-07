@@ -16,7 +16,6 @@ import type {
   RetrieveAvailableLanguagesResult,
   SystemFormRow,
 } from "../types/dataverseWebApi";
-import { OPTION_SET_ATTRIBUTE_TYPES } from "../types/dataverseWebApi";
 import { createSingleLanguageLabel, getDefaultText, getText } from "./labelHelper";
 import { describeLanguage } from "./lcidLanguageNames";
 import { applyLabel, extractLabels } from "./formXmlLabelService";
@@ -24,11 +23,25 @@ import { applyLabel, extractLabels } from "./formXmlLabelService";
 /** English (1033) is used as a hard fallback when the organization's base language cannot be determined. */
 const FALLBACK_BASE_LCID = 1033;
 
-/** Returns the organization's base (default) language LCID. */
+let baseLcidCache: number | null = null;
+
+/**
+ * Clears cached organization-level metadata (currently the base language). Must be called whenever
+ * the active PPTB connection changes, since the cache is only valid per organization.
+ */
+export function resetMetadataCache(): void {
+  baseLcidCache = null;
+}
+
+/** Returns the organization's base (default) language LCID (cached per connection). */
 export async function getBaseLanguageCode(): Promise<number> {
+  if (baseLcidCache !== null) {
+    return baseLcidCache;
+  }
   const result = await window.dataverseAPI.queryData("organizations?$select=languagecode");
   const first = result.value[0] as { languagecode?: number } | undefined;
-  return first?.languagecode ?? FALLBACK_BASE_LCID;
+  baseLcidCache = first?.languagecode ?? FALLBACK_BASE_LCID;
+  return baseLcidCache;
 }
 
 /** Returns the language packs installed and enabled in the organization. */
@@ -82,9 +95,8 @@ export async function getGlobalOptionSets(): Promise<OptionSetListItemDto[]> {
  * Loads all translatable columns, form tab/section/cell labels and local option set values for a table.
  */
 export async function getTableTranslations(entityLogicalName: string, targetLcid: number): Promise<TranslationSetDto> {
-  const baseLcid = await getBaseLanguageCode();
-
-  const [attributesResult, forms] = await Promise.all([
+  const [baseLcid, attributesResult, forms, localOptionSetsByAttribute] = await Promise.all([
+    getBaseLanguageCode(),
     window.dataverseAPI.getEntityRelatedMetadata(entityLogicalName, "Attributes", [
       "LogicalName",
       "AttributeType",
@@ -92,6 +104,7 @@ export async function getTableTranslations(entityLogicalName: string, targetLcid
       "DisplayName",
     ]),
     retrieveForms(entityLogicalName),
+    retrieveAllLocalOptionSets(entityLogicalName),
   ]);
 
   const attributes = (attributesResult.value as unknown as AttributeMetadataRow[]).filter(
@@ -104,28 +117,22 @@ export async function getTableTranslations(entityLogicalName: string, targetLcid
     translatedLabel: getText(a.DisplayName, targetLcid),
   }));
 
-  const localOptionSetAttributes = attributes.filter((a) => OPTION_SET_ATTRIBUTE_TYPES.has(a.AttributeType));
-  const localOptionSets = await Promise.all(
-    localOptionSetAttributes.map((a) => retrieveLocalOptionSet(entityLogicalName, a.LogicalName)),
-  );
-
   const optionSetValues: OptionSetValueTranslationItemDto[] = [];
-  localOptionSetAttributes.forEach((attribute, index) => {
-    const optionSet = localOptionSets[index];
-    if (!optionSet || optionSet.IsGlobal) {
-      return;
+  for (const [attributeLogicalName, optionSet] of localOptionSetsByAttribute) {
+    if (optionSet.IsGlobal) {
+      continue;
     }
     for (const option of optionSet.Options) {
       optionSetValues.push({
         optionSetName: null,
         entityLogicalName,
-        attributeLogicalName: attribute.LogicalName,
+        attributeLogicalName,
         optionValue: option.Value,
         defaultLabel: getDefaultText(option.Label, baseLcid),
         translatedLabel: getText(option.Label, targetLcid),
       });
     }
-  });
+  }
 
   const dto: TranslationSetDto = {
     entityLogicalName,
@@ -265,28 +272,51 @@ async function publishOptionSets(optionSetNames: string[]): Promise<void> {
 }
 
 /**
- * Retrieves the local (non-global) option set of a single picklist/state/status attribute via
- * `Attributes(LogicalName='...')/OptionSet`. Returns `null` if the attribute has no option set or the
- * request fails (e.g. because the attribute type does not support this expansion).
+ * The `Microsoft.Dynamics.CRM.*AttributeMetadata` casts whose attributes carry an option set. One
+ * bulk query per cast retrieves every matching attribute of the table including its expanded
+ * `OptionSet` — far fewer roundtrips than querying each attribute individually.
  */
-async function retrieveLocalOptionSet(
-  entityLogicalName: string,
-  attributeLogicalName: string,
-): Promise<LocalOptionSet | null> {
-  try {
-    const result = await window.dataverseAPI.getEntityRelatedMetadata(
-      entityLogicalName,
-      `Attributes(LogicalName='${attributeLogicalName}')/OptionSet` as DataverseAPI.EntityRelatedMetadataPath,
-    );
-    return result as unknown as LocalOptionSet;
-  } catch {
-    return null;
+const OPTION_SET_METADATA_CASTS = [
+  "PicklistAttributeMetadata",
+  "MultiSelectPicklistAttributeMetadata",
+  "StateAttributeMetadata",
+  "StatusAttributeMetadata",
+] as const;
+
+/**
+ * Retrieves the option sets of ALL picklist/multi-select/state/status attributes of a table in four
+ * bulk queries (one per attribute type cast), keyed by attribute logical name. Casts that fail (e.g.
+ * because the table has no attribute of that type) are skipped silently.
+ */
+async function retrieveAllLocalOptionSets(entityLogicalName: string): Promise<Map<string, LocalOptionSet>> {
+  const results = await Promise.all(
+    OPTION_SET_METADATA_CASTS.map((cast) =>
+      window.dataverseAPI
+        .queryData(
+          `EntityDefinitions(LogicalName='${entityLogicalName}')/Attributes/Microsoft.Dynamics.CRM.${cast}?$select=LogicalName&$expand=OptionSet`,
+        )
+        .catch(() => ({ value: [] as Record<string, unknown>[] })),
+    ),
+  );
+
+  const optionSetsByAttribute = new Map<string, LocalOptionSet>();
+  for (const result of results) {
+    for (const row of result.value as unknown as Array<{ LogicalName: string; OptionSet: LocalOptionSet | null }>) {
+      if (row.OptionSet?.Options) {
+        optionSetsByAttribute.set(row.LogicalName, row.OptionSet);
+      }
+    }
   }
+  return optionSetsByAttribute;
 }
 
+/** Dataverse form types containing user-facing translatable labels: Main (2), Quick View (6), Quick Create (7). */
+const TRANSLATABLE_FORM_TYPES = [2, 6, 7];
+
 async function retrieveForms(entityLogicalName: string): Promise<SystemFormRow[]> {
+  const typeFilter = TRANSLATABLE_FORM_TYPES.map((t) => `type eq ${t}`).join(" or ");
   const result = await window.dataverseAPI.queryData(
-    `systemforms?$filter=objecttypecode eq '${entityLogicalName}'&$select=formid,name,formxml`,
+    `systemforms?$filter=objecttypecode eq '${entityLogicalName}' and (${typeFilter})&$select=formid,name,formxml`,
   );
   return result.value as unknown as SystemFormRow[];
 }

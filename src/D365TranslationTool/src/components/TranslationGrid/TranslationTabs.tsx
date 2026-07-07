@@ -1,4 +1,12 @@
-import { Spinner, Tab, TabList, type SelectTabData, type SelectTabEvent } from "@fluentui/react-components";
+import {
+  MessageBar,
+  MessageBarBody,
+  Spinner,
+  Tab,
+  TabList,
+  type SelectTabData,
+  type SelectTabEvent,
+} from "@fluentui/react-components";
 import { useState } from "react";
 import { useTranslation } from "../../context/TranslationContext";
 import type {
@@ -23,7 +31,7 @@ const CATEGORY_LABELS: Record<TranslationCategory, string> = {
  * values) for the currently selected table or global option set.
  */
 export function TranslationTabs() {
-  const { selection, translationSet, isLoading, editColumn, editFormLabel, editOptionSetValue, getEditedValue } =
+  const { selection, lcid, translationSet, isLoading, error, editColumn, editFormLabel, editOptionSetValue, getEditedValue } =
     useTranslation();
   const [category, setCategory] = useState<TranslationCategory>("columns");
 
@@ -35,6 +43,24 @@ export function TranslationTabs() {
     return (
       <div style={{ padding: "32px", color: "var(--colorNeutralForeground3)" }}>
         Bitte links eine Tabelle oder ein globales Optionset auswählen.
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div style={{ padding: "32px" }}>
+        <MessageBar intent="error">
+          <MessageBarBody>{error}</MessageBarBody>
+        </MessageBar>
+      </div>
+    );
+  }
+
+  if (lcid === null) {
+    return (
+      <div style={{ padding: "32px", color: "var(--colorNeutralForeground3)" }}>
+        Bitte zuerst oben rechts eine Zielsprache auswählen.
       </div>
     );
   }
