@@ -72,6 +72,13 @@ export function TranslationTabs() {
   const visibleCategories: TranslationCategory[] =
     selection.kind === "table" ? ["columns", "forms", "sections", "formColumns", "optionSetValues"] : ["optionSetValues"];
 
+  const isFormCategory = category === "forms" || category === "sections" || category === "formColumns";
+  const diagnostics = translationSet.diagnostics;
+  const currentFormBucketEmpty =
+    (category === "forms" && translationSet.forms.length === 0) ||
+    (category === "sections" && translationSet.sections.length === 0) ||
+    (category === "formColumns" && translationSet.formColumns.length === 0);
+
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <TabList selectedValue={category} onTabSelect={handleSelect}>
@@ -81,6 +88,17 @@ export function TranslationTabs() {
           </Tab>
         ))}
       </TabList>
+
+      {isFormCategory && currentFormBucketEmpty && diagnostics && (
+        <div style={{ padding: "8px 8px 0" }}>
+          <MessageBar intent="info">
+            <MessageBarBody>
+              In den {diagnostics.formsTranslatable} übersetzbaren Formularen dieser Tabelle wurden keine Labels dieser
+              Kategorie gefunden ({diagnostics.formLabelsExtracted} Label(s) insgesamt aus dem FormXML gelesen).
+            </MessageBarBody>
+          </MessageBar>
+        </div>
+      )}
 
       <div style={{ overflow: "auto", flex: 1 }}>
         {category === "columns" && (

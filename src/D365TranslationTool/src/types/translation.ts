@@ -25,6 +25,14 @@ export interface OptionSetValueTranslationItemDto {
   translatedLabel: string;
 }
 
+/** Counters that let the UI explain why a form-based tab has no rows. */
+export interface TranslationDiagnostics {
+  /** Number of translatable forms (Main/Quick View/Quick Create) found for the table. */
+  formsTranslatable: number;
+  /** Total number of tab/section/cell labels extracted across all translatable forms. */
+  formLabelsExtracted: number;
+}
+
 /** The complete set of translatable items for a selected table or global option set. */
 export interface TranslationSetDto {
   entityLogicalName: string | null;
@@ -33,6 +41,8 @@ export interface TranslationSetDto {
   sections: FormLabelTranslationItemDto[];
   formColumns: FormLabelTranslationItemDto[];
   optionSetValues: OptionSetValueTranslationItemDto[];
+  /** Present for table selections; helps diagnose empty form tabs. */
+  diagnostics?: TranslationDiagnostics;
 }
 
 /** A changed column translation to be persisted. */

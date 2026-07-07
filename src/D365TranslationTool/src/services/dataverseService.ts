@@ -117,6 +117,7 @@ export async function getTableTranslations(entityLogicalName: string, targetLcid
     translatedLabel: getText(a.DisplayName, targetLcid),
   }));
 
+
   const optionSetValues: OptionSetValueTranslationItemDto[] = [];
   for (const [attributeLogicalName, optionSet] of localOptionSetsByAttribute) {
     if (optionSet.IsGlobal) {
@@ -143,8 +144,11 @@ export async function getTableTranslations(entityLogicalName: string, targetLcid
     optionSetValues,
   };
 
+  let formLabelsExtracted = 0;
   for (const form of forms) {
-    for (const label of extractLabels(form.formxml)) {
+    const labels = extractLabels(form.formxml);
+    formLabelsExtracted += labels.length;
+    for (const label of labels) {
       const item: FormLabelTranslationItemDto = {
         formId: form.formid,
         formName: form.name,
@@ -164,6 +168,7 @@ export async function getTableTranslations(entityLogicalName: string, targetLcid
     }
   }
 
+  dto.diagnostics = { formsTranslatable: forms.length, formLabelsExtracted };
   return dto;
 }
 
@@ -311,14 +316,23 @@ async function retrieveAllLocalOptionSets(entityLogicalName: string): Promise<Ma
 }
 
 /** Dataverse form types containing user-facing translatable labels: Main (2), Quick View (6), Quick Create (7). */
-const TRANSLATABLE_FORM_TYPES = [2, 6, 7];
+const TRANSLATABLE_FORM_TYPES = new Set([2, 6, 7]);
 
+/**
+ * Retrieves the translatable forms of a table via the OData Web API, then filters to the relevant form
+ * types client-side.
+ *
+ * Note: `systemform.objecttypecode` is a **string** (the entity logical name) in the OData Web API, but
+ * FetchXML maps the same attribute to an integer entity type code — so a single OData `eq` filter is the
+ * reliable way to filter forms by table. Only one condition is used to avoid any `$filter` encoding edge
+ * cases; the form type is filtered in memory.
+ */
 async function retrieveForms(entityLogicalName: string): Promise<SystemFormRow[]> {
-  const typeFilter = TRANSLATABLE_FORM_TYPES.map((t) => `type eq ${t}`).join(" or ");
   const result = await window.dataverseAPI.queryData(
-    `systemforms?$filter=objecttypecode eq '${entityLogicalName}' and (${typeFilter})&$select=formid,name,formxml`,
+    `systemforms?$select=formid,name,type,formxml&$filter=objecttypecode eq '${entityLogicalName}'`,
   );
-  return result.value as unknown as SystemFormRow[];
+  const rows = result.value as unknown as Array<SystemFormRow & { type: number }>;
+  return rows.filter((f) => TRANSLATABLE_FORM_TYPES.has(f.type));
 }
 
 function groupFormLabelsByForm(
