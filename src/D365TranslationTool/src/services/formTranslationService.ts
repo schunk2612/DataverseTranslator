@@ -15,6 +15,12 @@ import { applyLabel, extractLabels } from "./formXmlLabelService";
 /** Delay after switching the user language before the change is reflected in `formxml` retrieval. */
 const LANGUAGE_SWITCH_DELAY_MS = 2000;
 
+/**
+ * The `usersettings` entity's actual entity set name. PPTB's CRUD helpers naively pluralize the logical
+ * name to the invalid "usersettingses", so we must pass the real set name directly to read/update it.
+ */
+const USER_SETTINGS_ENTITY_SET = "usersettingscollection";
+
 /** Dataverse form types containing user-facing translatable labels: Main (2), Quick View (6), Quick Create (7). */
 const TRANSLATABLE_FORM_TYPES = new Set([2, 6, 7]);
 
@@ -183,21 +189,20 @@ async function getCurrentUserId(): Promise<string> {
 
 async function getUserLanguageSettings(): Promise<UserLanguageSettings> {
   const userId = await getCurrentUserId();
-  const settings = await window.dataverseAPI.retrieve("usersettings", userId, [
-    "uilanguageid",
-    "localeid",
-    "helplanguageid",
-  ]);
+  const result = await window.dataverseAPI.queryData(
+    `${USER_SETTINGS_ENTITY_SET}?$select=uilanguageid,localeid,helplanguageid&$filter=systemuserid eq ${userId}`,
+  );
+  const row = (result.value[0] ?? {}) as { uilanguageid?: number; localeid?: number; helplanguageid?: number };
   return {
     userId,
-    uiLanguageId: settings.uilanguageid as number,
-    localeId: settings.localeid as number,
-    helpLanguageId: settings.helplanguageid as number,
+    uiLanguageId: row.uilanguageid ?? 1033,
+    localeId: row.localeid ?? 1033,
+    helpLanguageId: row.helplanguageid ?? 1033,
   };
 }
 
 function setUserLanguage(userId: string, lcid: number): Promise<void> {
-  return window.dataverseAPI.update("usersettings", userId, {
+  return window.dataverseAPI.update(USER_SETTINGS_ENTITY_SET, userId, {
     uilanguageid: lcid,
     localeid: lcid,
     helplanguageid: lcid,
@@ -205,7 +210,7 @@ function setUserLanguage(userId: string, lcid: number): Promise<void> {
 }
 
 function restoreUserLanguage(settings: UserLanguageSettings): Promise<void> {
-  return window.dataverseAPI.update("usersettings", settings.userId, {
+  return window.dataverseAPI.update(USER_SETTINGS_ENTITY_SET, settings.userId, {
     uilanguageid: settings.uiLanguageId,
     localeid: settings.localeId,
     helplanguageid: settings.helpLanguageId,
