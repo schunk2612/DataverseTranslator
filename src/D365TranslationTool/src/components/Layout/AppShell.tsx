@@ -24,10 +24,10 @@ export function AppShell() {
       <TopBar connection={connection} />
 
       {isLoading ? (
-        <Spinner label="Verbindung wird geladen..." style={{ flex: 1 }} />
+        <Spinner label="Loading connection..." style={{ flex: 1 }} />
       ) : !connection ? (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", flex: 1 }}>
-          <Text size={400}>Bitte in der Power Platform ToolBox eine Verbindung auswählen.</Text>
+          <Text size={400}>Please select a connection in the Power Platform ToolBox.</Text>
         </div>
       ) : (
         <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>

@@ -34,7 +34,7 @@ export function TopBar({ connection }: TopBarProps) {
             <LanguageSelector connectionId={connection.id} />
           </>
         ) : (
-          <Text style={{ color: "var(--colorNeutralForeground3)" }}>Keine Verbindung ausgewählt</Text>
+          <Text style={{ color: "var(--colorNeutralForeground3)" }}>No connection selected</Text>
         )}
       </div>
     </header>

@@ -33,7 +33,7 @@ export function LanguageSelector({ connectionId }: LanguageSelectorProps) {
         }
       })
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : "Sprachen konnten nicht geladen werden.");
+        setError(err instanceof Error ? err.message : "Languages could not be loaded.");
       });
     // setLcid is stable (useCallback in context), safe to omit from deps to only re-run on connection change.
   }, [connectionId]);
@@ -47,7 +47,7 @@ export function LanguageSelector({ connectionId }: LanguageSelectorProps) {
 
   return (
     <Dropdown
-      placeholder="Zielsprache wählen"
+      placeholder="Select target language"
       value={selected?.displayName ?? ""}
       selectedOptions={selected ? [String(selected.lcid)] : []}
       onOptionSelect={(_, data) => {

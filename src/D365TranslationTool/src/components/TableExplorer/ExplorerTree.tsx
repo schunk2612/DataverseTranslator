@@ -45,7 +45,7 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
         setOptionSets(optionSetList);
       })
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : "Die Liste konnte nicht geladen werden.");
+        setError(err instanceof Error ? err.message : "The list could not be loaded.");
       })
       .finally(() => setIsLoading(false));
   }, [connectionId]);
@@ -88,20 +88,20 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <div style={{ padding: "8px" }}>
         <Input
-          placeholder="Suchen..."
+          placeholder="Search..."
           value={search}
           onChange={(_, data) => setSearch(data.value)}
           style={{ width: "100%" }}
         />
       </div>
 
-      {isLoading && <Spinner label="Lade..." style={{ padding: "8px" }} />}
+      {isLoading && <Spinner label="Loading..." style={{ padding: "8px" }} />}
       {error && <div style={{ color: "var(--colorPaletteRedForeground1)", padding: "8px" }}>{error}</div>}
 
       <div style={{ overflowY: "auto", flex: 1 }}>
         <Tree aria-label="Dataverse Explorer" openItems={openItems} onOpenChange={handleOpenChange}>
           <TreeItem itemType="branch" value="optionsets">
-            <TreeItemLayout>Globale Optionsets ({filteredOptionSets.length})</TreeItemLayout>
+            <TreeItemLayout>Global choices ({filteredOptionSets.length})</TreeItemLayout>
             <Tree>
               {filteredOptionSets.map((optionSet) => (
                 <TreeItem
@@ -121,7 +121,7 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
           </TreeItem>
 
           <TreeItem itemType="branch" value="tables">
-            <TreeItemLayout>Tabellen ({filteredTables.length})</TreeItemLayout>
+            <TreeItemLayout>Tables ({filteredTables.length})</TreeItemLayout>
             <Tree>
               {filteredTables.map((table) => (
                 <TreeItem

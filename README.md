@@ -1,66 +1,82 @@
 # D365 Translation
 
-Ein Tool für die [Power Platform ToolBox (PPTB)](https://powerplatformtoolbox.com) zur Übersetzung von
-Tabellen, Spalten, Formularen (Tabs), Sektionen, Formularspalten und Optionswerten in Dynamics 365
-Customer Engagement / Dataverse.
+A tool for the [Power Platform ToolBox (PPTB)](https://powerplatformtoolbox.com) to translate tables,
+columns, forms (tabs), sections, form fields and choice (option set) values in Dynamics 365 Customer
+Engagement / Dataverse.
 
-## Architektur
+## Architecture
 
-PPTB-Tools sind reine Web-Apps (React + TypeScript + Vite), die der PPTB-Host (Electron) in einer
-sandboxed iframe lädt. Der Host stellt zwei globale APIs bereit:
+PPTB tools are plain web apps (React + TypeScript + Vite) that the PPTB host (Electron) loads in a
+sandboxed iframe. The host exposes two global APIs:
 
-- `window.toolboxAPI` – u. a. die aktive Dataverse-Verbindung (`connections.getActiveConnection()`) und
-  Plattform-Events (`connection:created`/`connection:updated`/`connection:deleted`). **Die
-  Verbindungsverwaltung liegt komplett bei PPTB** – dieses Tool hat keine eigene Connection-UI.
-- `window.dataverseAPI` – CRUD, Metadaten, Optionswerte, benutzerdefinierte Aktionen/Functions und
-  Veröffentlichung gegen die aktive Verbindung.
+- `window.toolboxAPI` – the active Dataverse connection (`connections.getActiveConnection()`) and
+  platform events. **Connection management is entirely handled by PPTB** – this tool has no connection UI.
+- `window.dataverseAPI` – CRUD, metadata, choice values, custom actions/functions and publishing against
+  the active connection.
 
-Das gesamte Tool liegt daher in einem einzigen Projekt: `src/D365TranslationTool` (kein separates
-Backend).
+The whole tool lives in a single project: `src/D365TranslationTool` (no separate backend).
 
 ```
 src/D365TranslationTool/
-  package.json          PPTB-Manifest (name, displayName, icon, features.minAPI, ...)
-  vite.config.ts         IIFE-Build + HTML-Anpassung für PPTB (siehe unten)
+  package.json                 PPTB manifest (name, displayName, icon, features.minAPI, ...)
+  vite.config.ts               IIFE build + HTML tweak for PPTB
   src/
     services/
-      dataverseService.ts     Bündelt alle window.dataverseAPI-Aufrufe (Sprachen, Tabellen,
-                               Optionsets, Laden/Speichern/Veröffentlichen von Übersetzungen)
-      formXmlLabelService.ts  Parst/aktualisiert Tab-/Sektions-/Feld-Labels im FormXml (DOMParser)
-      labelHelper.ts          Liest/erzeugt mehrsprachige Label-Objekte
-    hooks/useConnection.ts    Liest die aktive PPTB-Verbindung, reagiert auf Verbindungs-Events
-    context/TranslationContext.tsx  Auswahl (Tabelle/Optionset), Zielsprache, ungespeicherte Änderungen
-    components/               Fluent UI React v9 Oberfläche (Explorer-Baum, Sprachauswahl,
-                               Übersetzungsraster mit 5 Tabs, Speichern-&-Veröffentlichen-Button)
+      dataverseService.ts        Bundles the window.dataverseAPI calls (languages, tables, choices,
+                                  loading/saving/publishing translations)
+      formTranslationService.ts  Reads/writes form labels via language impersonation (see below)
+      formXmlLabelService.ts     Parses/updates tab/section/field labels in the form XML (DOMParser)
+      labelHelper.ts             Reads/creates multi-language label objects
+      lcidLanguageNames.ts       Maps LCIDs to human-readable language names
+    hooks/useConnection.ts       Reads the active PPTB connection, reacts to connection events
+    context/TranslationContext.tsx  Selection (table/choice), target language, unsaved edits
+    components/                  Fluent UI React v9 UI (explorer tree, language selector,
+                                  translation grid with tabs, save-and-publish button)
 ```
 
-## Lokale Entwicklung
+## How form translations work (important)
+
+Column and choice-value translations come from the Dataverse **metadata**, whose `LocalizedLabels`
+contain every installed language at once – simple and fast.
+
+Form tab/section/field labels are different. `systemform.formxml` only ever returns the labels resolved
+to the **calling user's UI language**, and `RetrieveLocLabels` explicitly does not support form elements.
+So there is no API that returns all languages of a form label at once.
+
+This tool uses the same technique as XrmToolBox's *Easy Translator*: it temporarily switches the
+connected user's language (`usersettings`), re-reads the `formxml` for the base and target language, and
+merges the result. Writing works the same way. Consequences to be aware of:
+
+- The connected user's UI language is **temporarily changed** during a form load/save and restored
+  afterwards. Avoid running the tool while actively working in the same Dynamics session in another tab.
+- There is a short delay (~2s per language) after each switch, so loading/saving forms is noticeably
+  slower than columns/choices.
+- Columns and choice values do **not** use impersonation – they stay on the fast metadata path.
+
+## Local development
 
 ```bash
 cd src/D365TranslationTool
 npm install
-npm run build      # tsc (Typprüfung) + vite build → dist/
+npm run build      # tsc (type-check) + vite build → dist/
 ```
 
-Zum Testen in der echten Power Platform ToolBox: Debug-Modus in den PPTB-Einstellungen aktivieren und
-das Projektverzeichnis (mit `package.json`) über das Debug-Menü laden.
+To test in the real Power Platform ToolBox: enable debug mode in the PPTB settings and load the project
+directory (the one containing `package.json`) via the debug menu.
 
-## Bekannte Einschränkungen / offene Verifikationspunkte
+## Usage
 
-Folgende Details wurden anhand der offiziellen `@pptb/types`-Typdefinitionen (Version 1.2.3) umgesetzt,
-sollten aber gegen eine echte Dataverse-Umgebung verifiziert werden, da sich Web-API-Details je nach
-Umgebung/Version leicht unterscheiden können:
+1. Select a Dataverse connection in PPTB.
+2. Pick a target language (top right). Only installed languages are offered; the base language is
+   excluded as a target.
+3. Select a table (or a global choice) on the left.
+4. Edit the "Name Selected Language" column across the tabs (Columns / Forms / Sections / Form fields /
+   Choice values).
+5. Click **Save & Publish**.
 
-- Exaktes Antwortformat von `RetrieveAvailableLanguages`.
-- Verhalten von `queryData("GlobalOptionSetDefinitions(Name='...')")` bei Einzeldatensatz-Abfragen
-  (die generische Rückgabeform lautet `{ value: [...] }`, bei einzelnen Objektpfaden liefert der Host
-  vermutlich das Objekt direkt zurück – der Code behandelt dies defensiv).
-- Ob `dataverseAPI.publishCustomizations(tableLogicalName)` referenzierte globale Optionsets automatisch
-  mitveröffentlicht, oder der separate `PublishXml`-Action-Aufruf für Optionsets tatsächlich nötig ist.
-- FormXml-Schema für Tab-/Sektions-/Feld-Labels (siehe Kommentar in `formXmlLabelService.ts`).
+## Previous implementations
 
-## Frühere Implementierung
-
-Eine erste Version als separate ASP.NET Core API + React-Anwendung existierte kurzzeitig (siehe
-Git-Historie), wurde aber zugunsten der PPTB-Integration verworfen, da PPTB die Verbindungsverwaltung
-bereits zentral löst und eine reine Web-App ohne eigenes Backend ermöglicht.
+Earlier iterations existed as a separate ASP.NET Core API + React app, and a spike that tried
+`ExportTranslation`/`ImportTranslation` for forms. The former was dropped in favour of the PPTB
+integration; the latter was dropped because `ExportTranslation` does not expose out-of-the-box form tab
+labels either. See the git history for details.
