@@ -1,92 +1,66 @@
 # D365 Translation
 
-Webanwendung zur Übersetzung von Tabellen, Spalten, Formularen (Tabs), Sektionen, Formularspalten und
-Optionswerten in Dynamics 365 Customer Engagement / Dataverse.
+Ein Tool für die [Power Platform ToolBox (PPTB)](https://powerplatformtoolbox.com) zur Übersetzung von
+Tabellen, Spalten, Formularen (Tabs), Sektionen, Formularspalten und Optionswerten in Dynamics 365
+Customer Engagement / Dataverse.
 
 ## Architektur
 
-- **Backend:** `src/Server/D365Translation.Api` – ASP.NET Core Web API (.NET 8), nutzt
-  `Microsoft.PowerPlatform.Dataverse.Client` für den Dataverse-Zugriff. Die Anwendung ist zustandslos;
-  aktive Dataverse-Verbindungen werden ausschließlich in einem In-Memory-Cache pro Prozess gehalten
-  (siehe `Services/DataverseSessionStore.cs`) und gehen bei einem Neustart verloren.
-- **Frontend:** `src/Client` – React 19 + TypeScript (Vite), UI-Komponenten aus Fluent UI React v9.
+PPTB-Tools sind reine Web-Apps (React + TypeScript + Vite), die der PPTB-Host (Electron) in einer
+sandboxed iframe lädt. Der Host stellt zwei globale APIs bereit:
 
-## Verbindungsmodi
+- `window.toolboxAPI` – u. a. die aktive Dataverse-Verbindung (`connections.getActiveConnection()`) und
+  Plattform-Events (`connection:created`/`connection:updated`/`connection:deleted`). **Die
+  Verbindungsverwaltung liegt komplett bei PPTB** – dieses Tool hat keine eigene Connection-UI.
+- `window.dataverseAPI` – CRUD, Metadaten, Optionswerte, benutzerdefinierte Aktionen/Functions und
+  Veröffentlichung gegen die aktive Verbindung.
 
-1. **Aktueller User** – interaktiver Microsoft-Login (OAuth Authorization-Code-Flow gegen Entra ID).
-   Erfordert eine Entra-ID-App-Registrierung mit delegierter Dataverse-Berechtigung
-   (`user_impersonation`), siehe Abschnitt "Voraussetzungen" unten.
-2. **Application User** – Server-zu-Server-Authentifizierung über eine App-Registrierung
-   (ClientId/ClientSecret/TenantId).
-3. **Connection String** – ein vollständiger Dataverse-Connection-String.
+Das gesamte Tool liegt daher in einem einzigen Projekt: `src/D365TranslationTool` (kein separates
+Backend).
 
-Verbindungsprofile werden nicht gespeichert; Zugangsdaten werden bei jeder Verbindung neu eingegeben.
-
-## Voraussetzungen
-
-- .NET 8 SDK
-- Node.js 20+ und npm
-- Für den Modus "Aktueller User": eine Entra-ID-App-Registrierung mit
-  - Redirect-URI `http://localhost:5230/api/auth/callback` (Web-Plattform)
-  - API-Berechtigung `user_impersonation` für Dynamics CRM / die Dataverse-Umgebung
-  - Einem Client-Secret
-
-## Konfiguration (Backend)
-
-In `src/Server/D365Translation.Api/appsettings.Development.json` (lokal, nicht eingecheckt) oder per
-Umgebungsvariablen setzen:
-
-```json
-{
-  "EntraId": {
-    "ClientId": "<App-Registration-ClientId>",
-    "TenantId": "<Tenant-ID>",
-    "ClientSecret": "<Client-Secret>",
-    "RedirectUri": "http://localhost:5230/api/auth/callback"
-  },
-  "Frontend": {
-    "BaseUrl": "http://localhost:5173"
-  }
-}
+```
+src/D365TranslationTool/
+  package.json          PPTB-Manifest (name, displayName, icon, features.minAPI, ...)
+  vite.config.ts         IIFE-Build + HTML-Anpassung für PPTB (siehe unten)
+  src/
+    services/
+      dataverseService.ts     Bündelt alle window.dataverseAPI-Aufrufe (Sprachen, Tabellen,
+                               Optionsets, Laden/Speichern/Veröffentlichen von Übersetzungen)
+      formXmlLabelService.ts  Parst/aktualisiert Tab-/Sektions-/Feld-Labels im FormXml (DOMParser)
+      labelHelper.ts          Liest/erzeugt mehrsprachige Label-Objekte
+    hooks/useConnection.ts    Liest die aktive PPTB-Verbindung, reagiert auf Verbindungs-Events
+    context/TranslationContext.tsx  Auswahl (Tabelle/Optionset), Zielsprache, ungespeicherte Änderungen
+    components/               Fluent UI React v9 Oberfläche (Explorer-Baum, Sprachauswahl,
+                               Übersetzungsraster mit 5 Tabs, Speichern-&-Veröffentlichen-Button)
 ```
 
 ## Lokale Entwicklung
 
-Backend (Port 5230):
-
 ```bash
-cd src/Server/D365Translation.Api
-dotnet run
-```
-
-Frontend (Port 5173):
-
-```bash
-cd src/Client
+cd src/D365TranslationTool
 npm install
-npm run dev
+npm run build      # tsc (Typprüfung) + vite build → dist/
 ```
 
-Das Frontend erwartet das Backend standardmäßig unter `http://localhost:5230`
-(überschreibbar via `VITE_API_BASE_URL`).
+Zum Testen in der echten Power Platform ToolBox: Debug-Modus in den PPTB-Einstellungen aktivieren und
+das Projektverzeichnis (mit `package.json`) über das Debug-Menü laden.
 
-## Build
+## Bekannte Einschränkungen / offene Verifikationspunkte
 
-```bash
-# Backend
-cd src/Server/D365Translation.Api
-dotnet build
+Folgende Details wurden anhand der offiziellen `@pptb/types`-Typdefinitionen (Version 1.2.3) umgesetzt,
+sollten aber gegen eine echte Dataverse-Umgebung verifiziert werden, da sich Web-API-Details je nach
+Umgebung/Version leicht unterscheiden können:
 
-# Frontend
-cd src/Client
-npm run build
-```
+- Exaktes Antwortformat von `RetrieveAvailableLanguages`.
+- Verhalten von `queryData("GlobalOptionSetDefinitions(Name='...')")` bei Einzeldatensatz-Abfragen
+  (die generische Rückgabeform lautet `{ value: [...] }`, bei einzelnen Objektpfaden liefert der Host
+  vermutlich das Objekt direkt zurück – der Code behandelt dies defensiv).
+- Ob `dataverseAPI.publishCustomizations(tableLogicalName)` referenzierte globale Optionsets automatisch
+  mitveröffentlicht, oder der separate `PublishXml`-Action-Aufruf für Optionsets tatsächlich nötig ist.
+- FormXml-Schema für Tab-/Sektions-/Feld-Labels (siehe Kommentar in `formXmlLabelService.ts`).
 
-## Bekannte Einschränkungen
+## Frühere Implementierung
 
-- FormXml-Labels (Formulare/Sektionen/Formularspalten) werden direkt aus dem `formxml`-Feld der
-  `systemform`-Tabelle geparst. Das genaue Schema kann je nach Formulartyp und Dataverse-Version leicht
-  abweichen; der Parser überspringt unbekannte/fehlende Label-Knoten defensiv, statt einen Fehler zu
-  werfen (siehe `Services/FormXmlLabelService.cs`).
-- Es gibt keine Persistenz von Verbindungsprofilen und keine Anmeldung an der Anwendung selbst – beides
-  ist für eine spätere Ausbaustufe vorgesehen.
+Eine erste Version als separate ASP.NET Core API + React-Anwendung existierte kurzzeitig (siehe
+Git-Historie), wurde aber zugunsten der PPTB-Integration verworfen, da PPTB die Verbindungsverwaltung
+bereits zentral löst und eine reine Web-App ohne eigenes Backend ermöglicht.

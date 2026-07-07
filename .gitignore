@@ -1,9 +1,4 @@
-# .NET
-**/bin/
-**/obj/
-*.user
-
-# Node / frontend (also covered by src/Client/.gitignore)
+# Node / build output
 **/node_modules/
 **/dist/
 
@@ -13,6 +8,4 @@
 *.swp
 
 # Local secrets
-**/appsettings.Development.json
-**/appsettings.Local.json
 **/.env.local
