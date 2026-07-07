@@ -15,13 +15,13 @@ export function SaveAndPublishButton() {
     setFeedback(null);
     const result = await saveAndPublish();
     if (!result) {
-      setFeedback({ intent: "error", message: "Die Änderungen konnten nicht gespeichert werden." });
+      setFeedback({ intent: "error", message: "The changes could not be saved." });
       return;
     }
     setFeedback(
       result.success
-        ? { intent: "success", message: "Änderungen gespeichert und veröffentlicht." }
-        : { intent: "error", message: result.errors.join("; ") || "Einige Änderungen konnten nicht gespeichert werden." },
+        ? { intent: "success", message: "Changes saved and published." }
+        : { intent: "error", message: result.errors.join("; ") || "Some changes could not be saved." },
     );
   };
 
@@ -33,7 +33,7 @@ export function SaveAndPublishButton() {
         disabled={!selection || !isDirty || isSaving}
         onClick={() => void handleClick()}
       >
-        Speichern &amp; Veröffentlichen
+        Save &amp; Publish
       </Button>
       {feedback && (
         <MessageBar intent={feedback.intent}>

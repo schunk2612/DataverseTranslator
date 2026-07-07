@@ -1,7 +1,6 @@
 import type { LanguageDto, OptionSetListItemDto, TableListItemDto } from "../types/metadata";
 import type {
   ColumnTranslationItemDto,
-  FormLabelTranslationItemDto,
   OptionSetValueSaveItem,
   OptionSetValueTranslationItemDto,
   SaveTranslationsRequest,
@@ -14,11 +13,10 @@ import type {
   GlobalOptionSetRow,
   LocalOptionSet,
   RetrieveAvailableLanguagesResult,
-  SystemFormRow,
 } from "../types/dataverseWebApi";
 import { createSingleLanguageLabel, getDefaultText, getText } from "./labelHelper";
 import { describeLanguage } from "./lcidLanguageNames";
-import { applyLabel, extractLabels } from "./formXmlLabelService";
+import { loadFormLabelBuckets, resetUserCache, saveFormLabels } from "./formTranslationService";
 
 /** English (1033) is used as a hard fallback when the organization's base language cannot be determined. */
 const FALLBACK_BASE_LCID = 1033;
@@ -31,6 +29,7 @@ let baseLcidCache: number | null = null;
  */
 export function resetMetadataCache(): void {
   baseLcidCache = null;
+  resetUserCache();
 }
 
 /** Returns the organization's base (default) language LCID (cached per connection). */
@@ -55,7 +54,7 @@ export async function getLanguages(): Promise<LanguageDto[]> {
 
   return localeIds
     .map((lcid) => ({ lcid, displayName: describeLanguage(lcid), isDefault: lcid === baseLcid }))
-    .sort((a, b) => a.displayName.localeCompare(b.displayName, "de"));
+    .sort((a, b) => a.displayName.localeCompare(b.displayName, "en"));
 }
 
 /** Returns all customizable tables, sorted by display name. */
@@ -77,7 +76,7 @@ export async function getTables(): Promise<TableListItemDto[]> {
       displayName: getDefaultText(e.DisplayName, baseLcid) || e.LogicalName,
       isCustomEntity: e.IsCustomEntity,
     }))
-    .sort((a, b) => a.displayName.localeCompare(b.displayName, "de"));
+    .sort((a, b) => a.displayName.localeCompare(b.displayName, "en"));
 }
 
 /** Returns all global option sets, sorted by display name. */
@@ -88,14 +87,16 @@ export async function getGlobalOptionSets(): Promise<OptionSetListItemDto[]> {
 
   return rows
     .map((o) => ({ name: o.Name, displayName: getDefaultText(o.DisplayName, baseLcid) || o.Name }))
-    .sort((a, b) => a.displayName.localeCompare(b.displayName, "de"));
+    .sort((a, b) => a.displayName.localeCompare(b.displayName, "en"));
 }
 
 /**
  * Loads all translatable columns, form tab/section/cell labels and local option set values for a table.
  */
 export async function getTableTranslations(entityLogicalName: string, targetLcid: number): Promise<TranslationSetDto> {
-  const [baseLcid, attributesResult, forms, localOptionSetsByAttribute] = await Promise.all([
+  // Metadata labels (columns, option sets) contain all languages regardless of the caller's UI language,
+  // so they load in parallel in the connection's current context.
+  const [baseLcid, attributesResult, localOptionSetsByAttribute] = await Promise.all([
     getBaseLanguageCode(),
     window.dataverseAPI.getEntityRelatedMetadata(entityLogicalName, "Attributes", [
       "LogicalName",
@@ -103,7 +104,6 @@ export async function getTableTranslations(entityLogicalName: string, targetLcid
       "AttributeOf",
       "DisplayName",
     ]),
-    retrieveForms(entityLogicalName),
     retrieveAllLocalOptionSets(entityLogicalName),
   ]);
 
@@ -116,7 +116,6 @@ export async function getTableTranslations(entityLogicalName: string, targetLcid
     defaultLabel: getDefaultText(a.DisplayName, baseLcid),
     translatedLabel: getText(a.DisplayName, targetLcid),
   }));
-
 
   const optionSetValues: OptionSetValueTranslationItemDto[] = [];
   for (const [attributeLogicalName, optionSet] of localOptionSetsByAttribute) {
@@ -135,41 +134,21 @@ export async function getTableTranslations(entityLogicalName: string, targetLcid
     }
   }
 
-  const dto: TranslationSetDto = {
+  // Form labels require language impersonation (see formTranslationService) and therefore run separately.
+  const formBuckets = await loadFormLabelBuckets(entityLogicalName, baseLcid, targetLcid);
+
+  return {
     entityLogicalName,
     columns,
-    forms: [],
-    sections: [],
-    formColumns: [],
+    forms: formBuckets.forms,
+    sections: formBuckets.sections,
+    formColumns: formBuckets.formColumns,
     optionSetValues,
+    diagnostics: {
+      formsTranslatable: formBuckets.formsTranslatable,
+      formLabelsExtracted: formBuckets.formLabelsExtracted,
+    },
   };
-
-  let formLabelsExtracted = 0;
-  for (const form of forms) {
-    const labels = extractLabels(form.formxml);
-    formLabelsExtracted += labels.length;
-    for (const label of labels) {
-      const item: FormLabelTranslationItemDto = {
-        formId: form.formid,
-        formName: form.name,
-        objectId: label.objectId,
-        logicalName: label.name,
-        defaultLabel: label.labelsByLcid.get(baseLcid) ?? "",
-        translatedLabel: label.labelsByLcid.get(targetLcid) ?? "",
-      };
-
-      if (label.elementType === "Tab") {
-        dto.forms.push(item);
-      } else if (label.elementType === "Section") {
-        dto.sections.push(item);
-      } else {
-        dto.formColumns.push(item);
-      }
-    }
-  }
-
-  dto.diagnostics = { formsTranslatable: forms.length, formLabelsExtracted };
-  return dto;
 }
 
 /** Loads the translatable option values of a single global option set. */
@@ -215,15 +194,9 @@ export async function saveTableTranslations(
 
   await runCollectingErrors(errors, request.optionSetValues, (item) => updateOptionValue(item, request.lcid));
 
-  const formGroups = groupFormLabelsByForm(request.formLabels);
-  await runCollectingErrors(errors, Array.from(formGroups.entries()), async ([formId, changes]) => {
-    const form = await window.dataverseAPI.retrieve("systemform", formId, ["formxml"]);
-    let formXml = (form as Pick<SystemFormRow, "formxml">).formxml;
-    for (const change of changes) {
-      formXml = applyLabel(formXml, change.objectId, request.lcid, change.text);
-    }
-    await window.dataverseAPI.update("systemform", formId, { formxml: formXml });
-  });
+  // Form labels are written via language impersonation (see formTranslationService).
+  const baseLcid = await getBaseLanguageCode();
+  await saveFormLabels(request.formLabels, request.lcid, baseLcid, (message) => errors.push(message));
 
   if (errors.length === 0) {
     await window.dataverseAPI.publishCustomizations(entityLogicalName);
@@ -313,41 +286,6 @@ async function retrieveAllLocalOptionSets(entityLogicalName: string): Promise<Ma
     }
   }
   return optionSetsByAttribute;
-}
-
-/** Dataverse form types containing user-facing translatable labels: Main (2), Quick View (6), Quick Create (7). */
-const TRANSLATABLE_FORM_TYPES = new Set([2, 6, 7]);
-
-/**
- * Retrieves the translatable forms of a table via the OData Web API, then filters to the relevant form
- * types client-side.
- *
- * Note: `systemform.objecttypecode` is a **string** (the entity logical name) in the OData Web API, but
- * FetchXML maps the same attribute to an integer entity type code — so a single OData `eq` filter is the
- * reliable way to filter forms by table. Only one condition is used to avoid any `$filter` encoding edge
- * cases; the form type is filtered in memory.
- */
-async function retrieveForms(entityLogicalName: string): Promise<SystemFormRow[]> {
-  const result = await window.dataverseAPI.queryData(
-    `systemforms?$select=formid,name,type,formxml&$filter=objecttypecode eq '${entityLogicalName}'`,
-  );
-  const rows = result.value as unknown as Array<SystemFormRow & { type: number }>;
-  return rows.filter((f) => TRANSLATABLE_FORM_TYPES.has(f.type));
-}
-
-function groupFormLabelsByForm(
-  formLabels: SaveTranslationsRequest["formLabels"],
-): Map<string, SaveTranslationsRequest["formLabels"]> {
-  const groups = new Map<string, SaveTranslationsRequest["formLabels"]>();
-  for (const change of formLabels) {
-    const existing = groups.get(change.formId);
-    if (existing) {
-      existing.push(change);
-    } else {
-      groups.set(change.formId, [change]);
-    }
-  }
-  return groups;
 }
 
 /** Runs `action` for every item in `items`, collecting a message in `errors` for each failure without stopping. */

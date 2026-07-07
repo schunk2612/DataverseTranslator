@@ -85,7 +85,7 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
         setTranslationSet(data);
         resetDirty();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Die Übersetzungen konnten nicht geladen werden.");
+        setError(err instanceof Error ? err.message : "The translations could not be loaded.");
         setTranslationSet(null);
       } finally {
         setIsLoading(false);
@@ -180,7 +180,7 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
 
       return result;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Die Übersetzungen konnten nicht gespeichert werden.");
+      setError(err instanceof Error ? err.message : "The translations could not be saved.");
       return null;
     } finally {
       setIsSaving(false);

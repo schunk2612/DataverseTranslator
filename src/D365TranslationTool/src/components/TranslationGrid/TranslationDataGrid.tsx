@@ -35,7 +35,7 @@ export function TranslationDataGrid<T>({ rows, getEditedValue, onEdit, emptyMess
   }
 
   return (
-    <Table size="small" aria-label="Übersetzungen">
+    <Table size="small" aria-label="Translations">
       <TableHeader>
         <TableRow>
           <TableHeaderCell>Logical name</TableHeaderCell>

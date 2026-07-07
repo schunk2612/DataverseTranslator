@@ -15,7 +15,7 @@ const LCID_TO_BCP47: Readonly<Record<number, string>> = {
 };
 
 /**
- * Returns a human readable display name for a Dataverse language LCID, e.g. `"Deutsch (1031)"`.
+ * Returns a human readable display name for a Dataverse language LCID, e.g. `"German (1031)"`.
  * Falls back to the raw LCID if the language is not in the known Dataverse language list.
  */
 export function describeLanguage(lcid: number): string {
@@ -24,7 +24,7 @@ export function describeLanguage(lcid: number): string {
     return String(lcid);
   }
   try {
-    const displayNames = new Intl.DisplayNames(["de"], { type: "language" });
+    const displayNames = new Intl.DisplayNames(["en"], { type: "language" });
     const name = displayNames.of(tag);
     return name ? `${name} (${lcid})` : `${tag} (${lcid})`;
   } catch {
