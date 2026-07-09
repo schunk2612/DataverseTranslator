@@ -39,6 +39,22 @@ function itemLayoutStyle(isSelected: boolean, isCustomizable: boolean): CSSPrope
   return undefined;
 }
 
+/**
+ * Renders the "Only Editable" / "All" toggle shown next to a group heading. Clicks are stopped from
+ * bubbling so toggling does not also expand/collapse the tree branch.
+ */
+function filterSwitch(checked: boolean, onChange: (checked: boolean) => void) {
+  return (
+    <span onClick={(e) => e.stopPropagation()}>
+      <Switch
+        checked={checked}
+        label={checked ? "Only Editable" : "All"}
+        onChange={(_, data) => onChange(data.checked)}
+      />
+    </span>
+  );
+}
+
 /** Renders a tree item as its display name with the muted technical (schema) name on the line below. */
 function itemLabel(displayName: string, technicalName: string, mutedColor = "var(--colorNeutralForeground3)") {
   return (
@@ -142,17 +158,10 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
       <div style={{ overflowY: "auto", flex: 1 }}>
         <Tree aria-label="Dataverse Explorer" openItems={openItems} onOpenChange={handleOpenChange}>
           <TreeItem itemType="branch" value="optionsets">
-            <TreeItemLayout>Global Options ({filteredOptionSets.length})</TreeItemLayout>
+            <TreeItemLayout aside={filterSwitch(onlyEditableOptionSets, setOnlyEditableOptionSets)}>
+              Global Options ({filteredOptionSets.length})
+            </TreeItemLayout>
             <Tree>
-              <TreeItem itemType="leaf" value="optionsets-filter">
-                <TreeItemLayout>
-                  <Switch
-                    checked={onlyEditableOptionSets}
-                    label={onlyEditableOptionSets ? "Only Editable" : "All"}
-                    onChange={(_, data) => setOnlyEditableOptionSets(data.checked)}
-                  />
-                </TreeItemLayout>
-              </TreeItem>
               {filteredOptionSets.map((optionSet) => {
                 const isSelected = selection?.kind === "globalOptionSet" && selection.name === optionSet.name;
                 const nonEditable = !isSelected && !optionSet.isCustomizable;
@@ -180,17 +189,10 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
           </TreeItem>
 
           <TreeItem itemType="branch" value="tables">
-            <TreeItemLayout>Tables ({filteredTables.length})</TreeItemLayout>
+            <TreeItemLayout aside={filterSwitch(onlyEditableTables, setOnlyEditableTables)}>
+              Tables ({filteredTables.length})
+            </TreeItemLayout>
             <Tree>
-              <TreeItem itemType="leaf" value="tables-filter">
-                <TreeItemLayout>
-                  <Switch
-                    checked={onlyEditableTables}
-                    label={onlyEditableTables ? "Only Editable" : "All"}
-                    onChange={(_, data) => setOnlyEditableTables(data.checked)}
-                  />
-                </TreeItemLayout>
-              </TreeItem>
               {filteredTables.map((table) => {
                 const isSelected = selection?.kind === "table" && selection.logicalName === table.logicalName;
                 const nonEditable = !isSelected && !table.isCustomizable;
