@@ -48,7 +48,7 @@ function filterSwitch(checked: boolean, onChange: (checked: boolean) => void) {
     <span onClick={(e) => e.stopPropagation()}>
       <Switch
         checked={checked}
-        label={checked ? "Only Editable" : "All"}
+        label={checked ? "Editable" : "All"}
         onChange={(_, data) => onChange(data.checked)}
       />
     </span>
