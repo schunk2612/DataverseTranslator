@@ -1,4 +1,6 @@
 import {
+  Field,
+  Input,
   MessageBar,
   MessageBarBody,
   Spinner,
@@ -32,8 +34,18 @@ const CATEGORY_LABELS: Record<TranslationCategory, string> = {
  * for the currently selected table, or just the choice values for a selected global option set.
  */
 export function TranslationTabs() {
-  const { selection, lcid, translationSet, isLoading, error, editColumn, editFormLabel, getEditedValue } =
-    useTranslation();
+  const {
+    selection,
+    lcid,
+    translationSet,
+    isLoading,
+    error,
+    editColumn,
+    editFormLabel,
+    getEditedValue,
+    editOptionSetDisplayName,
+    getOptionSetDisplayName,
+  } = useTranslation();
   const [category, setCategory] = useState<TranslationCategory>("columns");
 
   const handleSelect = (_event: SelectTabEvent, data: SelectTabData) => {
@@ -98,12 +110,19 @@ export function TranslationTabs() {
       </TabList>
 
       {activeCategory === "optionSetValues" && header && (
-        <div style={{ padding: "12px 8px 4px", display: "flex", flexDirection: "column", gap: "2px" }}>
+        <div style={{ padding: "12px 8px 4px", display: "flex", flexDirection: "column", gap: "6px" }}>
           <Text weight="semibold">{header.name}</Text>
-          <Text size={200} style={{ color: "var(--colorNeutralForeground3)" }}>
-            Display name (default): {header.defaultDisplayName || "—"}
-            {header.translatedDisplayName ? ` · (selected): ${header.translatedDisplayName}` : ""}
-          </Text>
+          <div style={{ display: "flex", gap: "16px", alignItems: "end", flexWrap: "wrap" }}>
+            <Field label="Display name (default language)" style={{ minWidth: "240px" }}>
+              <Input value={header.defaultDisplayName} readOnly />
+            </Field>
+            <Field label="Display name (selected language)" style={{ minWidth: "240px" }}>
+              <Input
+                value={getOptionSetDisplayName(header.translatedDisplayName)}
+                onChange={(_, data) => editOptionSetDisplayName(data.value)}
+              />
+            </Field>
+          </div>
         </div>
       )}
 

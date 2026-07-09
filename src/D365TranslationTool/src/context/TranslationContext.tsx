@@ -48,9 +48,11 @@ interface TranslationContextValue {
   editFormLabel: (item: FormLabelTranslationItemDto, text: string) => void;
   editOptionSetValueLabel: (item: OptionSetValueTranslationItemDto, text: string) => void;
   editOptionSetValueDescription: (item: OptionSetValueTranslationItemDto, text: string) => void;
+  editOptionSetDisplayName: (text: string) => void;
   getEditedValue: (key: string, fallback: string) => string;
   getOptionSetValueLabel: (item: OptionSetValueTranslationItemDto) => string;
   getOptionSetValueDescription: (item: OptionSetValueTranslationItemDto) => string;
+  getOptionSetDisplayName: (fallback: string) => string;
 
   saveAndPublish: () => Promise<SaveTranslationsResultDto | null>;
 }
@@ -72,11 +74,13 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
   const [dirtyColumns, setDirtyColumns] = useState<Map<string, string>>(new Map());
   const [dirtyFormLabels, setDirtyFormLabels] = useState<Map<string, DirtyFormLabel>>(new Map());
   const [dirtyOptionSetValues, setDirtyOptionSetValues] = useState<Map<string, DirtyOptionSetValue>>(new Map());
+  const [dirtyOptionSetDisplayName, setDirtyOptionSetDisplayName] = useState<string | undefined>(undefined);
 
   const resetDirty = useCallback(() => {
     setDirtyColumns(new Map());
     setDirtyFormLabels(new Map());
     setDirtyOptionSetValues(new Map());
+    setDirtyOptionSetDisplayName(undefined);
   }, []);
 
   const loadTranslations = useCallback(
@@ -188,6 +192,13 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
     [dirtyOptionSetValues],
   );
 
+  const editOptionSetDisplayName = useCallback((text: string) => setDirtyOptionSetDisplayName(text), []);
+
+  const getOptionSetDisplayName = useCallback(
+    (fallback: string) => dirtyOptionSetDisplayName ?? fallback,
+    [dirtyOptionSetDisplayName],
+  );
+
   const saveAndPublish = useCallback(async (): Promise<SaveTranslationsResultDto | null> => {
     if (!selection || lcid === null) {
       return null;
@@ -206,7 +217,12 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
       const result =
         selection.kind === "table"
           ? await dataverseService.saveTableTranslations(selection.logicalName, request)
-          : await dataverseService.saveGlobalOptionSetTranslations(selection.name, lcid, request.optionSetValues);
+          : await dataverseService.saveGlobalOptionSetTranslations(
+              selection.name,
+              lcid,
+              request.optionSetValues,
+              dirtyOptionSetDisplayName,
+            );
 
       if (result.success) {
         await loadTranslations(selection, lcid);
@@ -219,9 +235,13 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsSaving(false);
     }
-  }, [selection, lcid, dirtyColumns, dirtyFormLabels, dirtyOptionSetValues, loadTranslations]);
+  }, [selection, lcid, dirtyColumns, dirtyFormLabels, dirtyOptionSetValues, dirtyOptionSetDisplayName, loadTranslations]);
 
-  const isDirty = dirtyColumns.size > 0 || dirtyFormLabels.size > 0 || dirtyOptionSetValues.size > 0;
+  const isDirty =
+    dirtyColumns.size > 0 ||
+    dirtyFormLabels.size > 0 ||
+    dirtyOptionSetValues.size > 0 ||
+    dirtyOptionSetDisplayName !== undefined;
 
   const value = useMemo<TranslationContextValue>(
     () => ({
@@ -239,9 +259,11 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
       editFormLabel,
       editOptionSetValueLabel,
       editOptionSetValueDescription,
+      editOptionSetDisplayName,
       getEditedValue,
       getOptionSetValueLabel,
       getOptionSetValueDescription,
+      getOptionSetDisplayName,
       saveAndPublish,
     }),
     [
@@ -259,9 +281,11 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
       editFormLabel,
       editOptionSetValueLabel,
       editOptionSetValueDescription,
+      editOptionSetDisplayName,
       getEditedValue,
       getOptionSetValueLabel,
       getOptionSetValueDescription,
+      getOptionSetDisplayName,
       saveAndPublish,
     ],
   );

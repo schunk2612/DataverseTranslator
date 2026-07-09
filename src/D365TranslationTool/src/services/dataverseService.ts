@@ -227,21 +227,49 @@ export async function saveTableTranslations(
   return { success: errors.length === 0, publishedAtUtc: errors.length === 0 ? new Date().toISOString() : null, errors };
 }
 
-/** Persists the changed values of a single global option set and publishes it. */
+/**
+ * Persists the changed values of a single global option set and, if provided, its display name
+ * translation, then publishes it.
+ */
 export async function saveGlobalOptionSetTranslations(
   optionSetName: string,
   lcid: number,
   items: OptionSetValueSaveItem[],
+  displayNameText?: string,
 ): Promise<SaveTranslationsResultDto> {
   const errors: string[] = [];
 
   await runCollectingErrors(errors, items, (item) => updateOptionValue({ ...item, optionSetName }, lcid));
+
+  if (displayNameText !== undefined) {
+    try {
+      await updateGlobalOptionSetDisplayName(optionSetName, displayNameText, lcid);
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : String(error));
+    }
+  }
 
   if (errors.length === 0) {
     await publishOptionSets([optionSetName]);
   }
 
   return { success: errors.length === 0, publishedAtUtc: errors.length === 0 ? new Date().toISOString() : null, errors };
+}
+
+/**
+ * Updates the target-language display name of a global option set using the retrieve-modify-PUT pattern
+ * required by `UpdateOptionSet`. `mergeLabels` keeps the other languages' display names intact.
+ */
+async function updateGlobalOptionSetDisplayName(optionSetName: string, text: string, lcid: number): Promise<void> {
+  const definition = (await window.dataverseAPI.queryData(
+    `GlobalOptionSetDefinitions(Name='${optionSetName}')`,
+  )) as unknown as Record<string, unknown>;
+
+  delete definition["@odata.context"];
+  delete definition["@odata.etag"];
+  definition.DisplayName = createSingleLanguageLabel(text, lcid);
+
+  await window.dataverseAPI.updateGlobalOptionSet(optionSetName, definition, { mergeLabels: true });
 }
 
 /**
