@@ -19,10 +19,10 @@ function selectedLayoutStyle(isSelected: boolean): CSSProperties | undefined {
     : undefined;
 }
 
-/** Renders a tree item as its display name followed by the muted technical (schema) name. */
+/** Renders a tree item as its display name with the muted technical (schema) name on the line below. */
 function itemLabel(displayName: string, technicalName: string) {
   return (
-    <span style={{ display: "inline-flex", gap: "8px", alignItems: "baseline", minWidth: 0 }}>
+    <span style={{ display: "flex", flexDirection: "column", minWidth: 0, lineHeight: 1.25 }}>
       <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{displayName}</span>
       <span style={{ color: "var(--colorNeutralForeground3)", fontSize: "11px", fontWeight: 400 }}>{technicalName}</span>
     </span>
