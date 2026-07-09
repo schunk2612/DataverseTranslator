@@ -8,7 +8,7 @@ import { useTranslation } from "../../context/TranslationContext";
  * Disabled when nothing is selected or there are no unsaved edits.
  */
 export function SaveAndPublishButton() {
-  const { selection, isDirty, isSaving, saveAndPublish } = useTranslation();
+  const { selection, isDirty, isSaving, isReadOnly, saveAndPublish } = useTranslation();
   const [feedback, setFeedback] = useState<{ intent: "success" | "error"; message: string } | null>(null);
 
   const handleClick = async () => {
@@ -30,7 +30,7 @@ export function SaveAndPublishButton() {
       <Button
         appearance="primary"
         icon={isSaving ? <Spinner size="tiny" /> : <ArrowSyncCircleRegular />}
-        disabled={!selection || !isDirty || isSaving}
+        disabled={!selection || !isDirty || isSaving || isReadOnly}
         onClick={() => void handleClick()}
       >
         Save &amp; Publish

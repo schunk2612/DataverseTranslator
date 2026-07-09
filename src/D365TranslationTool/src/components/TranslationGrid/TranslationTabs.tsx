@@ -40,6 +40,7 @@ export function TranslationTabs() {
     translationSet,
     isLoading,
     error,
+    isReadOnly,
     editColumn,
     editFormLabel,
     getEditedValue,
@@ -112,12 +113,18 @@ export function TranslationTabs() {
       {activeCategory === "optionSetValues" && header && (
         <div style={{ padding: "12px 8px 4px", display: "flex", flexDirection: "column", gap: "6px" }}>
           <Text weight="semibold">{header.name}</Text>
+          {isReadOnly && (
+            <MessageBar intent="warning">
+              <MessageBarBody>This option set is managed and cannot be edited. All fields are read-only.</MessageBarBody>
+            </MessageBar>
+          )}
           <div style={{ display: "flex", gap: "16px", alignItems: "end", flexWrap: "wrap" }}>
             <Field label="Display name (default language)" style={{ minWidth: "240px" }}>
               <Input value={header.defaultDisplayName} readOnly />
             </Field>
             <Field label="Display name (selected language)" style={{ minWidth: "240px" }}>
               <Input
+                readOnly={isReadOnly}
                 value={getOptionSetDisplayName(header.translatedDisplayName)}
                 onChange={(_, data) => editOptionSetDisplayName(data.value)}
               />

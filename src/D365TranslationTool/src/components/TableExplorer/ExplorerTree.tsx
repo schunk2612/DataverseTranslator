@@ -159,7 +159,7 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
                     key={optionSet.name}
                     itemType="leaf"
                     value={`optionset:${optionSet.name}`}
-                    onClick={() => void selectGlobalOptionSet(optionSet.name, optionSet.displayName)}
+                    onClick={() => void selectGlobalOptionSet(optionSet.name, optionSet.displayName, optionSet.isCustomizable)}
                   >
                     <TreeItemLayout
                       aria-selected={isSelected}
