@@ -1,7 +1,7 @@
 import {
-  Checkbox,
   Input,
   Spinner,
+  Switch,
   Tree,
   TreeItem,
   TreeItemLayout,
@@ -20,12 +20,31 @@ function selectedLayoutStyle(isSelected: boolean): CSSProperties | undefined {
     : undefined;
 }
 
+/** Reddish tint marking a non-customizable (non-editable) option set when the "All" filter is active. */
+const NON_EDITABLE_BACKGROUND = "#FFCDC4";
+const NON_EDITABLE_FOREGROUND = "#3B0D05";
+const NON_EDITABLE_MUTED_FOREGROUND = "#8A3B2E";
+
+/**
+ * Style for a global option set row: the selection highlight takes precedence, otherwise a
+ * non-customizable option set is tinted red so it stands out as not editable.
+ */
+function optionSetLayoutStyle(isSelected: boolean, isCustomizable: boolean): CSSProperties | undefined {
+  if (isSelected) {
+    return selectedLayoutStyle(true);
+  }
+  if (!isCustomizable) {
+    return { backgroundColor: NON_EDITABLE_BACKGROUND, color: NON_EDITABLE_FOREGROUND, borderRadius: "4px" };
+  }
+  return undefined;
+}
+
 /** Renders a tree item as its display name with the muted technical (schema) name on the line below. */
-function itemLabel(displayName: string, technicalName: string) {
+function itemLabel(displayName: string, technicalName: string, mutedColor = "var(--colorNeutralForeground3)") {
   return (
     <span style={{ display: "flex", flexDirection: "column", minWidth: 0, lineHeight: 1.25 }}>
       <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{displayName}</span>
-      <span style={{ color: "var(--colorNeutralForeground3)", fontSize: "11px", fontWeight: 400 }}>{technicalName}</span>
+      <span style={{ color: mutedColor, fontSize: "11px", fontWeight: 400 }}>{technicalName}</span>
     </span>
   );
 }
@@ -125,15 +144,16 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
             <Tree>
               <TreeItem itemType="leaf" value="optionsets-filter">
                 <TreeItemLayout>
-                  <Checkbox
-                    label="Only editable"
+                  <Switch
                     checked={onlyEditableOptionSets}
-                    onChange={(_, data) => setOnlyEditableOptionSets(data.checked === true)}
+                    label={onlyEditableOptionSets ? "Only Editable" : "All"}
+                    onChange={(_, data) => setOnlyEditableOptionSets(data.checked)}
                   />
                 </TreeItemLayout>
               </TreeItem>
               {filteredOptionSets.map((optionSet) => {
                 const isSelected = selection?.kind === "globalOptionSet" && selection.name === optionSet.name;
+                const nonEditable = !isSelected && !optionSet.isCustomizable;
                 return (
                   <TreeItem
                     key={optionSet.name}
@@ -141,8 +161,15 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
                     value={`optionset:${optionSet.name}`}
                     onClick={() => void selectGlobalOptionSet(optionSet.name, optionSet.displayName)}
                   >
-                    <TreeItemLayout aria-selected={isSelected} style={selectedLayoutStyle(isSelected)}>
-                      {itemLabel(optionSet.displayName, optionSet.name)}
+                    <TreeItemLayout
+                      aria-selected={isSelected}
+                      style={optionSetLayoutStyle(isSelected, optionSet.isCustomizable)}
+                    >
+                      {itemLabel(
+                        optionSet.displayName,
+                        optionSet.name,
+                        nonEditable ? NON_EDITABLE_MUTED_FOREGROUND : undefined,
+                      )}
                     </TreeItemLayout>
                   </TreeItem>
                 );
