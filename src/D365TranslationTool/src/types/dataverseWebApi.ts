@@ -29,11 +29,19 @@ export interface GlobalOptionSetRow {
 export interface OptionRow {
   Value: number;
   Label: DataverseAPI.Label | null;
+  Description: DataverseAPI.Label | null;
 }
 
 /** The `OptionSet` complex property expanded off a local (non-global) picklist/state/status attribute. */
 export interface LocalOptionSet {
   IsGlobal?: boolean;
+  Options: OptionRow[];
+}
+
+/** A global option set retrieved via `GlobalOptionSetDefinitions(Name='...')`. */
+export interface GlobalOptionSetDefinition {
+  Name: string;
+  DisplayName: DataverseAPI.Label | null;
   Options: OptionRow[];
 }
 

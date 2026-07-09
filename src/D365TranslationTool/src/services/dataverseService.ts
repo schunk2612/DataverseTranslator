@@ -10,6 +10,7 @@ import type {
 import type {
   AttributeMetadataRow,
   EntityMetadataRow,
+  GlobalOptionSetDefinition,
   GlobalOptionSetRow,
   LocalOptionSet,
   RetrieveAvailableLanguagesResult,
@@ -130,6 +131,8 @@ export async function getTableTranslations(entityLogicalName: string, targetLcid
         optionValue: option.Value,
         defaultLabel: getDefaultText(option.Label, baseLcid),
         translatedLabel: getText(option.Label, targetLcid),
+        defaultDescription: getDefaultText(option.Description, baseLcid),
+        translatedDescription: getText(option.Description, targetLcid),
       });
     }
   }
@@ -151,14 +154,14 @@ export async function getTableTranslations(entityLogicalName: string, targetLcid
   };
 }
 
-/** Loads the translatable option values of a single global option set. */
+/** Loads the display name and translatable option values (label + description) of a global option set. */
 export async function getGlobalOptionSetTranslations(
   optionSetName: string,
   targetLcid: number,
 ): Promise<TranslationSetDto> {
   const baseLcid = await getBaseLanguageCode();
   const result = await window.dataverseAPI.queryData(`GlobalOptionSetDefinitions(Name='${optionSetName}')`);
-  const optionSet = result as unknown as LocalOptionSet;
+  const optionSet = result as unknown as GlobalOptionSetDefinition;
 
   const optionSetValues: OptionSetValueTranslationItemDto[] = (optionSet.Options ?? []).map((option) => ({
     optionSetName,
@@ -167,9 +170,23 @@ export async function getGlobalOptionSetTranslations(
     optionValue: option.Value,
     defaultLabel: getDefaultText(option.Label, baseLcid),
     translatedLabel: getText(option.Label, targetLcid),
+    defaultDescription: getDefaultText(option.Description, baseLcid),
+    translatedDescription: getText(option.Description, targetLcid),
   }));
 
-  return { entityLogicalName: null, columns: [], forms: [], sections: [], formColumns: [], optionSetValues };
+  return {
+    entityLogicalName: null,
+    columns: [],
+    forms: [],
+    sections: [],
+    formColumns: [],
+    optionSetValues,
+    optionSetHeader: {
+      name: optionSetName,
+      defaultDisplayName: getDefaultText(optionSet.DisplayName, baseLcid),
+      translatedDisplayName: getText(optionSet.DisplayName, targetLcid),
+    },
+  };
 }
 
 /** Persists the changed columns, form labels and local option set values for a table and publishes it. */
@@ -227,16 +244,25 @@ export async function saveGlobalOptionSetTranslations(
   return { success: errors.length === 0, publishedAtUtc: errors.length === 0 ? new Date().toISOString() : null, errors };
 }
 
-/** Calls `updateOptionValue` with the PascalCase parameter shape the Dataverse Web API action expects. */
+/**
+ * Calls `updateOptionValue` with the PascalCase parameter shape the Dataverse Web API action expects.
+ * Only the edited fields (label and/or description) are sent; `MergeLabels` keeps the other languages.
+ */
 function updateOptionValue(item: OptionSetValueSaveItem, lcid: number): Promise<Record<string, unknown>> {
-  return window.dataverseAPI.updateOptionValue({
+  const params: Record<string, unknown> = {
     OptionSetName: item.optionSetName ?? undefined,
     EntityLogicalName: item.entityLogicalName ?? undefined,
     AttributeLogicalName: item.attributeLogicalName ?? undefined,
     Value: item.optionValue,
-    Label: createSingleLanguageLabel(item.text, lcid),
     MergeLabels: true,
-  });
+  };
+  if (item.label !== undefined) {
+    params.Label = createSingleLanguageLabel(item.label, lcid);
+  }
+  if (item.description !== undefined) {
+    params.Description = createSingleLanguageLabel(item.description, lcid);
+  }
+  return window.dataverseAPI.updateOptionValue(params);
 }
 
 /** Publishes one or more global option sets via the `PublishXml` unbound action. */

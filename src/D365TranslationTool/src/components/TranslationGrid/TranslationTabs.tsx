@@ -4,6 +4,7 @@ import {
   Spinner,
   Tab,
   TabList,
+  Text,
   type SelectTabData,
   type SelectTabEvent,
 } from "@fluentui/react-components";
@@ -12,10 +13,10 @@ import { useTranslation } from "../../context/TranslationContext";
 import type {
   ColumnTranslationItemDto,
   FormLabelTranslationItemDto,
-  OptionSetValueTranslationItemDto,
   TranslationCategory,
 } from "../../types/translation";
-import { columnKey, formLabelKey, optionSetValueKey } from "../../types/translationKeys";
+import { columnKey, formLabelKey } from "../../types/translationKeys";
+import { OptionSetValueGrid } from "./OptionSetValueGrid";
 import { TranslationDataGrid, type TranslationGridRow } from "./TranslationDataGrid";
 
 const CATEGORY_LABELS: Record<TranslationCategory, string> = {
@@ -27,11 +28,11 @@ const CATEGORY_LABELS: Record<TranslationCategory, string> = {
 };
 
 /**
- * Tabbed view over the 5 translation categories (columns, forms, sections, form columns, option set
- * values) for the currently selected table or global option set.
+ * Tabbed view over the 5 translation categories (columns, forms, sections, form columns, choice values)
+ * for the currently selected table, or just the choice values for a selected global option set.
  */
 export function TranslationTabs() {
-  const { selection, lcid, translationSet, isLoading, error, editColumn, editFormLabel, editOptionSetValue, getEditedValue } =
+  const { selection, lcid, translationSet, isLoading, error, editColumn, editFormLabel, getEditedValue } =
     useTranslation();
   const [category, setCategory] = useState<TranslationCategory>("columns");
 
@@ -72,22 +73,39 @@ export function TranslationTabs() {
   const visibleCategories: TranslationCategory[] =
     selection.kind === "table" ? ["columns", "forms", "sections", "formColumns", "optionSetValues"] : ["optionSetValues"];
 
-  const isFormCategory = category === "forms" || category === "sections" || category === "formColumns";
+  // Keep the selected tab valid: a global option set only exposes "Choice values", so fall back to the
+  // first visible category when the remembered tab (e.g. "columns") is not available for this selection.
+  const activeCategory = visibleCategories.includes(category) ? category : visibleCategories[0];
+
+  const isFormCategory =
+    activeCategory === "forms" || activeCategory === "sections" || activeCategory === "formColumns";
   const diagnostics = translationSet.diagnostics;
   const currentFormBucketEmpty =
-    (category === "forms" && translationSet.forms.length === 0) ||
-    (category === "sections" && translationSet.sections.length === 0) ||
-    (category === "formColumns" && translationSet.formColumns.length === 0);
+    (activeCategory === "forms" && translationSet.forms.length === 0) ||
+    (activeCategory === "sections" && translationSet.sections.length === 0) ||
+    (activeCategory === "formColumns" && translationSet.formColumns.length === 0);
+
+  const header = translationSet.optionSetHeader;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <TabList selectedValue={category} onTabSelect={handleSelect}>
+      <TabList selectedValue={activeCategory} onTabSelect={handleSelect}>
         {visibleCategories.map((value) => (
           <Tab key={value} value={value}>
             {CATEGORY_LABELS[value]}
           </Tab>
         ))}
       </TabList>
+
+      {activeCategory === "optionSetValues" && header && (
+        <div style={{ padding: "12px 8px 4px", display: "flex", flexDirection: "column", gap: "2px" }}>
+          <Text weight="semibold">{header.name}</Text>
+          <Text size={200} style={{ color: "var(--colorNeutralForeground3)" }}>
+            Display name (default): {header.defaultDisplayName || "—"}
+            {header.translatedDisplayName ? ` · (selected): ${header.translatedDisplayName}` : ""}
+          </Text>
+        </div>
+      )}
 
       {isFormCategory && currentFormBucketEmpty && diagnostics && (
         <div style={{ padding: "8px 8px 0" }}>
@@ -101,7 +119,7 @@ export function TranslationTabs() {
       )}
 
       <div style={{ overflow: "auto", flex: 1 }}>
-        {category === "columns" && (
+        {activeCategory === "columns" && (
           <TranslationDataGrid<ColumnTranslationItemDto>
             rows={translationSet.columns.map((item) => toColumnRow(item))}
             getEditedValue={getEditedValue}
@@ -109,7 +127,7 @@ export function TranslationTabs() {
             emptyMessage="No columns found."
           />
         )}
-        {category === "forms" && (
+        {activeCategory === "forms" && (
           <TranslationDataGrid<FormLabelTranslationItemDto>
             rows={translationSet.forms.map((item) => toFormLabelRow(item))}
             getEditedValue={getEditedValue}
@@ -117,7 +135,7 @@ export function TranslationTabs() {
             emptyMessage="No form tabs found."
           />
         )}
-        {category === "sections" && (
+        {activeCategory === "sections" && (
           <TranslationDataGrid<FormLabelTranslationItemDto>
             rows={translationSet.sections.map((item) => toFormLabelRow(item))}
             getEditedValue={getEditedValue}
@@ -125,7 +143,7 @@ export function TranslationTabs() {
             emptyMessage="No sections found."
           />
         )}
-        {category === "formColumns" && (
+        {activeCategory === "formColumns" && (
           <TranslationDataGrid<FormLabelTranslationItemDto>
             rows={translationSet.formColumns.map((item) => toFormLabelRow(item))}
             getEditedValue={getEditedValue}
@@ -133,14 +151,7 @@ export function TranslationTabs() {
             emptyMessage="No form fields found."
           />
         )}
-        {category === "optionSetValues" && (
-          <TranslationDataGrid<OptionSetValueTranslationItemDto>
-            rows={translationSet.optionSetValues.map((item) => toOptionSetValueRow(item))}
-            getEditedValue={getEditedValue}
-            onEdit={editOptionSetValue}
-            emptyMessage="No choice values found."
-          />
-        )}
+        {activeCategory === "optionSetValues" && <OptionSetValueGrid items={translationSet.optionSetValues} />}
       </div>
     </div>
   );
@@ -160,16 +171,6 @@ function toFormLabelRow(item: FormLabelTranslationItemDto): TranslationGridRow<F
   return {
     key: formLabelKey(item),
     logicalName: item.logicalName,
-    defaultLabel: item.defaultLabel,
-    translatedLabel: item.translatedLabel,
-    original: item,
-  };
-}
-
-function toOptionSetValueRow(item: OptionSetValueTranslationItemDto): TranslationGridRow<OptionSetValueTranslationItemDto> {
-  return {
-    key: optionSetValueKey(item),
-    logicalName: String(item.optionValue),
     defaultLabel: item.defaultLabel,
     translatedLabel: item.translatedLabel,
     original: item,
