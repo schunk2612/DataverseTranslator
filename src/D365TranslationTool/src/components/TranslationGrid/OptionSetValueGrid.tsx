@@ -16,8 +16,13 @@ import { optionSetValueKey } from "../../types/translationKeys";
  * description in the base language (read-only) and the selected target language (editable).
  */
 export function OptionSetValueGrid({ items }: { items: OptionSetValueTranslationItemDto[] }) {
-  const { editOptionSetValueLabel, editOptionSetValueDescription, getOptionSetValueLabel, getOptionSetValueDescription } =
-    useTranslation();
+  const {
+    isReadOnly,
+    editOptionSetValueLabel,
+    editOptionSetValueDescription,
+    getOptionSetValueLabel,
+    getOptionSetValueDescription,
+  } = useTranslation();
 
   if (items.length === 0) {
     return <div style={{ padding: "16px", color: "var(--colorNeutralForeground3)" }}>No choice values found.</div>;
@@ -42,6 +47,7 @@ export function OptionSetValueGrid({ items }: { items: OptionSetValueTranslation
             <TableCell>
               <Input
                 style={{ width: "100%" }}
+                readOnly={isReadOnly}
                 value={getOptionSetValueLabel(item)}
                 onChange={(_, data) => editOptionSetValueLabel(item, data.value)}
               />
@@ -50,6 +56,7 @@ export function OptionSetValueGrid({ items }: { items: OptionSetValueTranslation
             <TableCell>
               <Input
                 style={{ width: "100%" }}
+                readOnly={isReadOnly}
                 value={getOptionSetValueDescription(item)}
                 onChange={(_, data) => editOptionSetValueDescription(item, data.value)}
               />

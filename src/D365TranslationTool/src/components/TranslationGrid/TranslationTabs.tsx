@@ -40,6 +40,7 @@ export function TranslationTabs() {
     translationSet,
     isLoading,
     error,
+    isReadOnly,
     editColumn,
     editFormLabel,
     getEditedValue,
@@ -109,6 +110,14 @@ export function TranslationTabs() {
         ))}
       </TabList>
 
+      {isReadOnly && (
+        <div style={{ padding: "8px 8px 0" }}>
+          <MessageBar intent="warning">
+            <MessageBarBody>This item is managed and cannot be edited. All fields are read-only.</MessageBarBody>
+          </MessageBar>
+        </div>
+      )}
+
       {activeCategory === "optionSetValues" && header && (
         <div style={{ padding: "12px 8px 4px", display: "flex", flexDirection: "column", gap: "6px" }}>
           <Text weight="semibold">{header.name}</Text>
@@ -118,6 +127,7 @@ export function TranslationTabs() {
             </Field>
             <Field label="Display name (selected language)" style={{ minWidth: "240px" }}>
               <Input
+                readOnly={isReadOnly}
                 value={getOptionSetDisplayName(header.translatedDisplayName)}
                 onChange={(_, data) => editOptionSetDisplayName(data.value)}
               />
@@ -144,6 +154,7 @@ export function TranslationTabs() {
             getEditedValue={getEditedValue}
             onEdit={editColumn}
             emptyMessage="No columns found."
+            readOnly={isReadOnly}
           />
         )}
         {activeCategory === "forms" && (
@@ -152,6 +163,7 @@ export function TranslationTabs() {
             getEditedValue={getEditedValue}
             onEdit={editFormLabel}
             emptyMessage="No form tabs found."
+            readOnly={isReadOnly}
           />
         )}
         {activeCategory === "sections" && (
@@ -160,6 +172,7 @@ export function TranslationTabs() {
             getEditedValue={getEditedValue}
             onEdit={editFormLabel}
             emptyMessage="No sections found."
+            readOnly={isReadOnly}
           />
         )}
         {activeCategory === "formColumns" && (
@@ -168,6 +181,7 @@ export function TranslationTabs() {
             getEditedValue={getEditedValue}
             onEdit={editFormLabel}
             emptyMessage="No form fields found."
+            readOnly={isReadOnly}
           />
         )}
         {activeCategory === "optionSetValues" && <OptionSetValueGrid items={translationSet.optionSetValues} />}

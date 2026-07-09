@@ -1,6 +1,7 @@
 import {
   Input,
   Spinner,
+  Switch,
   Tree,
   TreeItem,
   TreeItemLayout,
@@ -17,6 +18,51 @@ function selectedLayoutStyle(isSelected: boolean): CSSProperties | undefined {
   return isSelected
     ? { backgroundColor: "var(--colorBrandBackground2)", fontWeight: 600, borderRadius: "4px" }
     : undefined;
+}
+
+/** Reddish tint marking a non-customizable (non-editable) option set when the "All" filter is active. */
+const NON_EDITABLE_BACKGROUND = "#FFCDC4";
+const NON_EDITABLE_FOREGROUND = "#3B0D05";
+const NON_EDITABLE_MUTED_FOREGROUND = "#8A3B2E";
+
+/**
+ * Style for a table / option set row: the selection highlight takes precedence, otherwise a
+ * non-customizable item is tinted red so it stands out as not editable.
+ */
+function itemLayoutStyle(isSelected: boolean, isCustomizable: boolean): CSSProperties | undefined {
+  if (isSelected) {
+    return selectedLayoutStyle(true);
+  }
+  if (!isCustomizable) {
+    return { backgroundColor: NON_EDITABLE_BACKGROUND, color: NON_EDITABLE_FOREGROUND, borderRadius: "4px" };
+  }
+  return undefined;
+}
+
+/**
+ * Renders the "Only Editable" / "All" toggle shown next to a group heading. Clicks are stopped from
+ * bubbling so toggling does not also expand/collapse the tree branch.
+ */
+function filterSwitch(checked: boolean, onChange: (checked: boolean) => void) {
+  return (
+    <span onClick={(e) => e.stopPropagation()}>
+      <Switch
+        checked={checked}
+        label={checked ? "Editable" : "All"}
+        onChange={(_, data) => onChange(data.checked)}
+      />
+    </span>
+  );
+}
+
+/** Renders a tree item as its display name with the muted technical (schema) name on the line below. */
+function itemLabel(displayName: string, technicalName: string, mutedColor = "var(--colorNeutralForeground3)") {
+  return (
+    <span style={{ display: "flex", flexDirection: "column", minWidth: 0, lineHeight: 1.25 }}>
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{displayName}</span>
+      <span style={{ color: mutedColor, fontSize: "11px", fontWeight: 400 }}>{technicalName}</span>
+    </span>
+  );
 }
 
 interface ExplorerTreeProps {
@@ -37,6 +83,8 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [onlyEditableTables, setOnlyEditableTables] = useState(true);
+  const [onlyEditableOptionSets, setOnlyEditableOptionSets] = useState(true);
   const [openItems, setOpenItems] = useState<Set<string>>(new Set(["tables", "optionsets"]));
 
   useEffect(() => {
@@ -59,21 +107,23 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
 
   const filteredTables = useMemo(() => {
     const term = search.trim().toLowerCase();
+    const byEditable = onlyEditableTables ? tables.filter((t) => t.isCustomizable) : tables;
     if (!term) {
-      return tables;
+      return byEditable;
     }
-    return tables.filter(
+    return byEditable.filter(
       (t) => t.displayName.toLowerCase().includes(term) || t.logicalName.toLowerCase().includes(term),
     );
-  }, [tables, search]);
+  }, [tables, search, onlyEditableTables]);
 
   const filteredOptionSets = useMemo(() => {
     const term = search.trim().toLowerCase();
+    const byEditable = onlyEditableOptionSets ? optionSets.filter((o) => o.isCustomizable) : optionSets;
     if (!term) {
-      return optionSets;
+      return byEditable;
     }
-    return optionSets.filter((o) => o.displayName.toLowerCase().includes(term) || o.name.toLowerCase().includes(term));
-  }, [optionSets, search]);
+    return byEditable.filter((o) => o.displayName.toLowerCase().includes(term) || o.name.toLowerCase().includes(term));
+  }, [optionSets, search, onlyEditableOptionSets]);
 
   const handleOpenChange = (_event: TreeItemOpenChangeEvent, data: TreeItemOpenChangeData) => {
     setOpenItems((prev) => {
@@ -108,19 +158,29 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
       <div style={{ overflowY: "auto", flex: 1 }}>
         <Tree aria-label="Dataverse Explorer" openItems={openItems} onOpenChange={handleOpenChange}>
           <TreeItem itemType="branch" value="optionsets">
-            <TreeItemLayout>Global choices ({filteredOptionSets.length})</TreeItemLayout>
+            <TreeItemLayout aside={filterSwitch(onlyEditableOptionSets, setOnlyEditableOptionSets)}>
+              Global Options ({filteredOptionSets.length})
+            </TreeItemLayout>
             <Tree>
               {filteredOptionSets.map((optionSet) => {
                 const isSelected = selection?.kind === "globalOptionSet" && selection.name === optionSet.name;
+                const nonEditable = !isSelected && !optionSet.isCustomizable;
                 return (
                   <TreeItem
                     key={optionSet.name}
                     itemType="leaf"
                     value={`optionset:${optionSet.name}`}
-                    onClick={() => void selectGlobalOptionSet(optionSet.name, optionSet.displayName)}
+                    onClick={() => void selectGlobalOptionSet(optionSet.name, optionSet.displayName, optionSet.isCustomizable)}
                   >
-                    <TreeItemLayout aria-selected={isSelected} style={selectedLayoutStyle(isSelected)}>
-                      {optionSet.displayName}
+                    <TreeItemLayout
+                      aria-selected={isSelected}
+                      style={itemLayoutStyle(isSelected, optionSet.isCustomizable)}
+                    >
+                      {itemLabel(
+                        optionSet.displayName,
+                        optionSet.name,
+                        nonEditable ? NON_EDITABLE_MUTED_FOREGROUND : undefined,
+                      )}
                     </TreeItemLayout>
                   </TreeItem>
                 );
@@ -129,19 +189,26 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
           </TreeItem>
 
           <TreeItem itemType="branch" value="tables">
-            <TreeItemLayout>Tables ({filteredTables.length})</TreeItemLayout>
+            <TreeItemLayout aside={filterSwitch(onlyEditableTables, setOnlyEditableTables)}>
+              Tables ({filteredTables.length})
+            </TreeItemLayout>
             <Tree>
               {filteredTables.map((table) => {
                 const isSelected = selection?.kind === "table" && selection.logicalName === table.logicalName;
+                const nonEditable = !isSelected && !table.isCustomizable;
                 return (
                   <TreeItem
                     key={table.logicalName}
                     itemType="leaf"
                     value={`table:${table.logicalName}`}
-                    onClick={() => void selectTable(table.logicalName, table.displayName)}
+                    onClick={() => void selectTable(table.logicalName, table.displayName, table.isCustomizable)}
                   >
-                    <TreeItemLayout aria-selected={isSelected} style={selectedLayoutStyle(isSelected)}>
-                      {table.displayName}
+                    <TreeItemLayout aria-selected={isSelected} style={itemLayoutStyle(isSelected, table.isCustomizable)}>
+                      {itemLabel(
+                        table.displayName,
+                        table.logicalName,
+                        nonEditable ? NON_EDITABLE_MUTED_FOREGROUND : undefined,
+                      )}
                     </TreeItemLayout>
                   </TreeItem>
                 );
