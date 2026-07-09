@@ -11,7 +11,7 @@ import { columnKey, formLabelKey, optionSetValueKey } from "../types/translation
 
 /** What is currently selected in the explorer tree: a table, or a single global option set. */
 export type TranslationSelection =
-  | { kind: "table"; logicalName: string; displayName: string }
+  | { kind: "table"; logicalName: string; displayName: string; isCustomizable: boolean }
   | { kind: "globalOptionSet"; name: string; displayName: string; isCustomizable: boolean };
 
 interface DirtyFormLabel {
@@ -43,7 +43,7 @@ interface TranslationContextValue {
   isReadOnly: boolean;
 
   setLcid: (lcid: number) => void;
-  selectTable: (logicalName: string, displayName: string) => Promise<void>;
+  selectTable: (logicalName: string, displayName: string, isCustomizable: boolean) => Promise<void>;
   selectGlobalOptionSet: (name: string, displayName: string, isCustomizable: boolean) => Promise<void>;
 
   editColumn: (item: ColumnTranslationItemDto, text: string) => void;
@@ -107,8 +107,8 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
   );
 
   const selectTable = useCallback(
-    async (logicalName: string, displayName: string) => {
-      const nextSelection: TranslationSelection = { kind: "table", logicalName, displayName };
+    async (logicalName: string, displayName: string, isCustomizable: boolean) => {
+      const nextSelection: TranslationSelection = { kind: "table", logicalName, displayName, isCustomizable };
       setSelection(nextSelection);
       if (lcid !== null) {
         await loadTranslations(nextSelection, lcid);
@@ -245,7 +245,7 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
     dirtyOptionSetValues.size > 0 ||
     dirtyOptionSetDisplayName !== undefined;
 
-  const isReadOnly = selection?.kind === "globalOptionSet" && !selection.isCustomizable;
+  const isReadOnly = selection !== null && !selection.isCustomizable;
 
   const value = useMemo<TranslationContextValue>(
     () => ({

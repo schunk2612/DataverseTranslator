@@ -58,7 +58,7 @@ export async function getLanguages(): Promise<LanguageDto[]> {
     .sort((a, b) => a.displayName.localeCompare(b.displayName, "en"));
 }
 
-/** Returns all customizable tables, sorted by display name. */
+/** Returns all tables (with their customizable flag), sorted by display name. */
 export async function getTables(): Promise<TableListItemDto[]> {
   const baseLcid = await getBaseLanguageCode();
   const result = await window.dataverseAPI.getAllEntitiesMetadata([
@@ -71,11 +71,11 @@ export async function getTables(): Promise<TableListItemDto[]> {
   const rows = result.value as unknown as EntityMetadataRow[];
 
   return rows
-    .filter((e) => e.IsCustomizable?.Value === true)
     .map((e) => ({
       logicalName: e.LogicalName,
       displayName: getDefaultText(e.DisplayName, baseLcid) || e.LogicalName,
       isCustomEntity: e.IsCustomEntity,
+      isCustomizable: e.IsCustomizable?.Value ?? false,
     }))
     .sort((a, b) => a.displayName.localeCompare(b.displayName, "en"));
 }

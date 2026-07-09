@@ -10,6 +10,8 @@ export interface TableListItemDto {
   logicalName: string;
   displayName: string;
   isCustomEntity: boolean;
+  /** Whether the table may be customized (managed, non-customizable tables cannot be edited). */
+  isCustomizable: boolean;
 }
 
 /** A global option set (choice) available for translation. */

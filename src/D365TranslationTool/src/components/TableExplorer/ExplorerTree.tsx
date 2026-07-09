@@ -26,10 +26,10 @@ const NON_EDITABLE_FOREGROUND = "#3B0D05";
 const NON_EDITABLE_MUTED_FOREGROUND = "#8A3B2E";
 
 /**
- * Style for a global option set row: the selection highlight takes precedence, otherwise a
- * non-customizable option set is tinted red so it stands out as not editable.
+ * Style for a table / option set row: the selection highlight takes precedence, otherwise a
+ * non-customizable item is tinted red so it stands out as not editable.
  */
-function optionSetLayoutStyle(isSelected: boolean, isCustomizable: boolean): CSSProperties | undefined {
+function itemLayoutStyle(isSelected: boolean, isCustomizable: boolean): CSSProperties | undefined {
   if (isSelected) {
     return selectedLayoutStyle(true);
   }
@@ -67,6 +67,7 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [onlyEditableTables, setOnlyEditableTables] = useState(true);
   const [onlyEditableOptionSets, setOnlyEditableOptionSets] = useState(true);
   const [openItems, setOpenItems] = useState<Set<string>>(new Set(["tables", "optionsets"]));
 
@@ -90,13 +91,14 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
 
   const filteredTables = useMemo(() => {
     const term = search.trim().toLowerCase();
+    const byEditable = onlyEditableTables ? tables.filter((t) => t.isCustomizable) : tables;
     if (!term) {
-      return tables;
+      return byEditable;
     }
-    return tables.filter(
+    return byEditable.filter(
       (t) => t.displayName.toLowerCase().includes(term) || t.logicalName.toLowerCase().includes(term),
     );
-  }, [tables, search]);
+  }, [tables, search, onlyEditableTables]);
 
   const filteredOptionSets = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -163,7 +165,7 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
                   >
                     <TreeItemLayout
                       aria-selected={isSelected}
-                      style={optionSetLayoutStyle(isSelected, optionSet.isCustomizable)}
+                      style={itemLayoutStyle(isSelected, optionSet.isCustomizable)}
                     >
                       {itemLabel(
                         optionSet.displayName,
@@ -180,17 +182,31 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
           <TreeItem itemType="branch" value="tables">
             <TreeItemLayout>Tables ({filteredTables.length})</TreeItemLayout>
             <Tree>
+              <TreeItem itemType="leaf" value="tables-filter">
+                <TreeItemLayout>
+                  <Switch
+                    checked={onlyEditableTables}
+                    label={onlyEditableTables ? "Only Editable" : "All"}
+                    onChange={(_, data) => setOnlyEditableTables(data.checked)}
+                  />
+                </TreeItemLayout>
+              </TreeItem>
               {filteredTables.map((table) => {
                 const isSelected = selection?.kind === "table" && selection.logicalName === table.logicalName;
+                const nonEditable = !isSelected && !table.isCustomizable;
                 return (
                   <TreeItem
                     key={table.logicalName}
                     itemType="leaf"
                     value={`table:${table.logicalName}`}
-                    onClick={() => void selectTable(table.logicalName, table.displayName)}
+                    onClick={() => void selectTable(table.logicalName, table.displayName, table.isCustomizable)}
                   >
-                    <TreeItemLayout aria-selected={isSelected} style={selectedLayoutStyle(isSelected)}>
-                      {itemLabel(table.displayName, table.logicalName)}
+                    <TreeItemLayout aria-selected={isSelected} style={itemLayoutStyle(isSelected, table.isCustomizable)}>
+                      {itemLabel(
+                        table.displayName,
+                        table.logicalName,
+                        nonEditable ? NON_EDITABLE_MUTED_FOREGROUND : undefined,
+                      )}
                     </TreeItemLayout>
                   </TreeItem>
                 );

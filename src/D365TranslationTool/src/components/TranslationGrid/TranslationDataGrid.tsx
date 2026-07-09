@@ -22,6 +22,7 @@ interface TranslationDataGridProps<T> {
   getEditedValue: (key: string, fallback: string) => string;
   onEdit: (original: T, text: string) => void;
   emptyMessage: string;
+  readOnly?: boolean;
 }
 
 /**
@@ -29,7 +30,13 @@ interface TranslationDataGridProps<T> {
  * list of translatable items. Edits are written back via {@link TranslationDataGridProps.onEdit} and
  * read back via {@link TranslationDataGridProps.getEditedValue}, so the grid itself holds no edit state.
  */
-export function TranslationDataGrid<T>({ rows, getEditedValue, onEdit, emptyMessage }: TranslationDataGridProps<T>) {
+export function TranslationDataGrid<T>({
+  rows,
+  getEditedValue,
+  onEdit,
+  emptyMessage,
+  readOnly,
+}: TranslationDataGridProps<T>) {
   if (rows.length === 0) {
     return <div style={{ padding: "16px", color: "var(--colorNeutralForeground3)" }}>{emptyMessage}</div>;
   }
@@ -51,6 +58,7 @@ export function TranslationDataGrid<T>({ rows, getEditedValue, onEdit, emptyMess
             <TableCell>
               <Input
                 style={{ width: "100%" }}
+                readOnly={readOnly}
                 value={getEditedValue(row.key, row.translatedLabel)}
                 onChange={(_, data) => onEdit(row.original, data.value)}
               />
