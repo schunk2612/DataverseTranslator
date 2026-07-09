@@ -1,4 +1,5 @@
 import {
+  Checkbox,
   Input,
   Spinner,
   Tree,
@@ -47,6 +48,7 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [onlyEditableOptionSets, setOnlyEditableOptionSets] = useState(true);
   const [openItems, setOpenItems] = useState<Set<string>>(new Set(["tables", "optionsets"]));
 
   useEffect(() => {
@@ -79,11 +81,12 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
 
   const filteredOptionSets = useMemo(() => {
     const term = search.trim().toLowerCase();
+    const byEditable = onlyEditableOptionSets ? optionSets.filter((o) => o.isCustomizable) : optionSets;
     if (!term) {
-      return optionSets;
+      return byEditable;
     }
-    return optionSets.filter((o) => o.displayName.toLowerCase().includes(term) || o.name.toLowerCase().includes(term));
-  }, [optionSets, search]);
+    return byEditable.filter((o) => o.displayName.toLowerCase().includes(term) || o.name.toLowerCase().includes(term));
+  }, [optionSets, search, onlyEditableOptionSets]);
 
   const handleOpenChange = (_event: TreeItemOpenChangeEvent, data: TreeItemOpenChangeData) => {
     setOpenItems((prev) => {
@@ -120,6 +123,15 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
           <TreeItem itemType="branch" value="optionsets">
             <TreeItemLayout>Global Options ({filteredOptionSets.length})</TreeItemLayout>
             <Tree>
+              <TreeItem itemType="leaf" value="optionsets-filter">
+                <TreeItemLayout>
+                  <Checkbox
+                    label="Only editable"
+                    checked={onlyEditableOptionSets}
+                    onChange={(_, data) => setOnlyEditableOptionSets(data.checked === true)}
+                  />
+                </TreeItemLayout>
+              </TreeItem>
               {filteredOptionSets.map((optionSet) => {
                 const isSelected = selection?.kind === "globalOptionSet" && selection.name === optionSet.name;
                 return (

@@ -16,4 +16,6 @@ export interface TableListItemDto {
 export interface OptionSetListItemDto {
   name: string;
   displayName: string;
+  /** Whether the option set may be customized (managed, non-customizable option sets cannot be edited). */
+  isCustomizable: boolean;
 }

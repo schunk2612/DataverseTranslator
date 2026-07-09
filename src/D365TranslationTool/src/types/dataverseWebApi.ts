@@ -23,6 +23,7 @@ export interface AttributeMetadataRow {
 export interface GlobalOptionSetRow {
   Name: string;
   DisplayName: DataverseAPI.Label | null;
+  IsCustomizable?: { Value: boolean };
 }
 
 /** A single choice/option within an option set (local or global). */

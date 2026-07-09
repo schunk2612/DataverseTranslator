@@ -83,11 +83,17 @@ export async function getTables(): Promise<TableListItemDto[]> {
 /** Returns all global option sets, sorted by display name. */
 export async function getGlobalOptionSets(): Promise<OptionSetListItemDto[]> {
   const baseLcid = await getBaseLanguageCode();
-  const result = await window.dataverseAPI.queryData("GlobalOptionSetDefinitions?$select=Name,DisplayName");
+  const result = await window.dataverseAPI.queryData(
+    "GlobalOptionSetDefinitions?$select=Name,DisplayName,IsCustomizable",
+  );
   const rows = result.value as unknown as GlobalOptionSetRow[];
 
   return rows
-    .map((o) => ({ name: o.Name, displayName: getDefaultText(o.DisplayName, baseLcid) || o.Name }))
+    .map((o) => ({
+      name: o.Name,
+      displayName: getDefaultText(o.DisplayName, baseLcid) || o.Name,
+      isCustomizable: o.IsCustomizable?.Value ?? false,
+    }))
     .sort((a, b) => a.displayName.localeCompare(b.displayName, "en"));
 }
 
