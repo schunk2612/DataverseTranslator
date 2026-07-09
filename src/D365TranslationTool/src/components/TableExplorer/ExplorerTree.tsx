@@ -19,6 +19,16 @@ function selectedLayoutStyle(isSelected: boolean): CSSProperties | undefined {
     : undefined;
 }
 
+/** Renders a tree item as its display name followed by the muted technical (schema) name. */
+function itemLabel(displayName: string, technicalName: string) {
+  return (
+    <span style={{ display: "inline-flex", gap: "8px", alignItems: "baseline", minWidth: 0 }}>
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{displayName}</span>
+      <span style={{ color: "var(--colorNeutralForeground3)", fontSize: "11px", fontWeight: 400 }}>{technicalName}</span>
+    </span>
+  );
+}
+
 interface ExplorerTreeProps {
   /** The active Dataverse connection id, used to (re)load the tree whenever the connection changes. */
   connectionId: string | null;
@@ -108,7 +118,7 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
       <div style={{ overflowY: "auto", flex: 1 }}>
         <Tree aria-label="Dataverse Explorer" openItems={openItems} onOpenChange={handleOpenChange}>
           <TreeItem itemType="branch" value="optionsets">
-            <TreeItemLayout>Global choices ({filteredOptionSets.length})</TreeItemLayout>
+            <TreeItemLayout>Global Options ({filteredOptionSets.length})</TreeItemLayout>
             <Tree>
               {filteredOptionSets.map((optionSet) => {
                 const isSelected = selection?.kind === "globalOptionSet" && selection.name === optionSet.name;
@@ -120,7 +130,7 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
                     onClick={() => void selectGlobalOptionSet(optionSet.name, optionSet.displayName)}
                   >
                     <TreeItemLayout aria-selected={isSelected} style={selectedLayoutStyle(isSelected)}>
-                      {optionSet.displayName}
+                      {itemLabel(optionSet.displayName, optionSet.name)}
                     </TreeItemLayout>
                   </TreeItem>
                 );
@@ -141,7 +151,7 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
                     onClick={() => void selectTable(table.logicalName, table.displayName)}
                   >
                     <TreeItemLayout aria-selected={isSelected} style={selectedLayoutStyle(isSelected)}>
-                      {table.displayName}
+                      {itemLabel(table.displayName, table.logicalName)}
                     </TreeItemLayout>
                   </TreeItem>
                 );
