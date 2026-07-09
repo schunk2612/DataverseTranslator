@@ -16,7 +16,6 @@
     "main": "index.html",
     "icon": "icons/tool.svg",
     "features": {
-        "multiConnection": "optional",
         "minAPI": "1.2.0"
     },
     "engines": {
