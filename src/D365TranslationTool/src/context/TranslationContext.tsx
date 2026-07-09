@@ -25,7 +25,10 @@ interface DirtyOptionSetValue {
   entityLogicalName: string | null;
   attributeLogicalName: string | null;
   optionValue: number;
-  text: string;
+  /** Edited target-language label, or undefined if the label was not changed. */
+  label?: string;
+  /** Edited target-language description, or undefined if the description was not changed. */
+  description?: string;
 }
 
 interface TranslationContextValue {
@@ -43,8 +46,13 @@ interface TranslationContextValue {
 
   editColumn: (item: ColumnTranslationItemDto, text: string) => void;
   editFormLabel: (item: FormLabelTranslationItemDto, text: string) => void;
-  editOptionSetValue: (item: OptionSetValueTranslationItemDto, text: string) => void;
+  editOptionSetValueLabel: (item: OptionSetValueTranslationItemDto, text: string) => void;
+  editOptionSetValueDescription: (item: OptionSetValueTranslationItemDto, text: string) => void;
+  editOptionSetDisplayName: (text: string) => void;
   getEditedValue: (key: string, fallback: string) => string;
+  getOptionSetValueLabel: (item: OptionSetValueTranslationItemDto) => string;
+  getOptionSetValueDescription: (item: OptionSetValueTranslationItemDto) => string;
+  getOptionSetDisplayName: (fallback: string) => string;
 
   saveAndPublish: () => Promise<SaveTranslationsResultDto | null>;
 }
@@ -66,11 +74,13 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
   const [dirtyColumns, setDirtyColumns] = useState<Map<string, string>>(new Map());
   const [dirtyFormLabels, setDirtyFormLabels] = useState<Map<string, DirtyFormLabel>>(new Map());
   const [dirtyOptionSetValues, setDirtyOptionSetValues] = useState<Map<string, DirtyOptionSetValue>>(new Map());
+  const [dirtyOptionSetDisplayName, setDirtyOptionSetDisplayName] = useState<string | undefined>(undefined);
 
   const resetDirty = useCallback(() => {
     setDirtyColumns(new Map());
     setDirtyFormLabels(new Map());
     setDirtyOptionSetValues(new Map());
+    setDirtyOptionSetDisplayName(undefined);
   }, []);
 
   const loadTranslations = useCallback(
@@ -136,22 +146,57 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
-  const editOptionSetValue = useCallback((item: OptionSetValueTranslationItemDto, text: string) => {
-    setDirtyOptionSetValues((prev) =>
-      new Map(prev).set(optionSetValueKey(item), {
-        optionSetName: item.optionSetName,
-        entityLogicalName: item.entityLogicalName,
-        attributeLogicalName: item.attributeLogicalName,
-        optionValue: item.optionValue,
-        text,
-      }),
-    );
-  }, []);
+  const upsertOptionSetValue = useCallback(
+    (item: OptionSetValueTranslationItemDto, patch: Partial<Pick<DirtyOptionSetValue, "label" | "description">>) => {
+      setDirtyOptionSetValues((prev) => {
+        const key = optionSetValueKey(item);
+        const existing = prev.get(key);
+        return new Map(prev).set(key, {
+          optionSetName: item.optionSetName,
+          entityLogicalName: item.entityLogicalName,
+          attributeLogicalName: item.attributeLogicalName,
+          optionValue: item.optionValue,
+          label: existing?.label,
+          description: existing?.description,
+          ...patch,
+        });
+      });
+    },
+    [],
+  );
+
+  const editOptionSetValueLabel = useCallback(
+    (item: OptionSetValueTranslationItemDto, text: string) => upsertOptionSetValue(item, { label: text }),
+    [upsertOptionSetValue],
+  );
+
+  const editOptionSetValueDescription = useCallback(
+    (item: OptionSetValueTranslationItemDto, text: string) => upsertOptionSetValue(item, { description: text }),
+    [upsertOptionSetValue],
+  );
 
   const getEditedValue = useCallback(
-    (key: string, fallback: string) =>
-      dirtyColumns.get(key) ?? dirtyFormLabels.get(key)?.text ?? dirtyOptionSetValues.get(key)?.text ?? fallback,
-    [dirtyColumns, dirtyFormLabels, dirtyOptionSetValues],
+    (key: string, fallback: string) => dirtyColumns.get(key) ?? dirtyFormLabels.get(key)?.text ?? fallback,
+    [dirtyColumns, dirtyFormLabels],
+  );
+
+  const getOptionSetValueLabel = useCallback(
+    (item: OptionSetValueTranslationItemDto) =>
+      dirtyOptionSetValues.get(optionSetValueKey(item))?.label ?? item.translatedLabel,
+    [dirtyOptionSetValues],
+  );
+
+  const getOptionSetValueDescription = useCallback(
+    (item: OptionSetValueTranslationItemDto) =>
+      dirtyOptionSetValues.get(optionSetValueKey(item))?.description ?? item.translatedDescription,
+    [dirtyOptionSetValues],
+  );
+
+  const editOptionSetDisplayName = useCallback((text: string) => setDirtyOptionSetDisplayName(text), []);
+
+  const getOptionSetDisplayName = useCallback(
+    (fallback: string) => dirtyOptionSetDisplayName ?? fallback,
+    [dirtyOptionSetDisplayName],
   );
 
   const saveAndPublish = useCallback(async (): Promise<SaveTranslationsResultDto | null> => {
@@ -172,7 +217,12 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
       const result =
         selection.kind === "table"
           ? await dataverseService.saveTableTranslations(selection.logicalName, request)
-          : await dataverseService.saveGlobalOptionSetTranslations(selection.name, lcid, request.optionSetValues);
+          : await dataverseService.saveGlobalOptionSetTranslations(
+              selection.name,
+              lcid,
+              request.optionSetValues,
+              dirtyOptionSetDisplayName,
+            );
 
       if (result.success) {
         await loadTranslations(selection, lcid);
@@ -185,9 +235,13 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsSaving(false);
     }
-  }, [selection, lcid, dirtyColumns, dirtyFormLabels, dirtyOptionSetValues, loadTranslations]);
+  }, [selection, lcid, dirtyColumns, dirtyFormLabels, dirtyOptionSetValues, dirtyOptionSetDisplayName, loadTranslations]);
 
-  const isDirty = dirtyColumns.size > 0 || dirtyFormLabels.size > 0 || dirtyOptionSetValues.size > 0;
+  const isDirty =
+    dirtyColumns.size > 0 ||
+    dirtyFormLabels.size > 0 ||
+    dirtyOptionSetValues.size > 0 ||
+    dirtyOptionSetDisplayName !== undefined;
 
   const value = useMemo<TranslationContextValue>(
     () => ({
@@ -203,8 +257,13 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
       selectGlobalOptionSet,
       editColumn,
       editFormLabel,
-      editOptionSetValue,
+      editOptionSetValueLabel,
+      editOptionSetValueDescription,
+      editOptionSetDisplayName,
       getEditedValue,
+      getOptionSetValueLabel,
+      getOptionSetValueDescription,
+      getOptionSetDisplayName,
       saveAndPublish,
     }),
     [
@@ -220,8 +279,13 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
       selectGlobalOptionSet,
       editColumn,
       editFormLabel,
-      editOptionSetValue,
+      editOptionSetValueLabel,
+      editOptionSetValueDescription,
+      editOptionSetDisplayName,
       getEditedValue,
+      getOptionSetValueLabel,
+      getOptionSetValueDescription,
+      getOptionSetDisplayName,
       saveAndPublish,
     ],
   );

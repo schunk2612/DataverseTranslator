@@ -7,10 +7,17 @@ import {
   type TreeItemOpenChangeData,
   type TreeItemOpenChangeEvent,
 } from "@fluentui/react-components";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { getGlobalOptionSets, getTables } from "../../services/dataverseService";
 import { useTranslation } from "../../context/TranslationContext";
 import type { OptionSetListItemDto, TableListItemDto } from "../../types/metadata";
+
+/** Visual highlight applied to the currently selected tree item so it stays easy to spot. */
+function selectedLayoutStyle(isSelected: boolean): CSSProperties | undefined {
+  return isSelected
+    ? { backgroundColor: "var(--colorBrandBackground2)", fontWeight: 600, borderRadius: "4px" }
+    : undefined;
+}
 
 interface ExplorerTreeProps {
   /** The active Dataverse connection id, used to (re)load the tree whenever the connection changes. */
@@ -103,40 +110,42 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
           <TreeItem itemType="branch" value="optionsets">
             <TreeItemLayout>Global choices ({filteredOptionSets.length})</TreeItemLayout>
             <Tree>
-              {filteredOptionSets.map((optionSet) => (
-                <TreeItem
-                  key={optionSet.name}
-                  itemType="leaf"
-                  value={`optionset:${optionSet.name}`}
-                  onClick={() => void selectGlobalOptionSet(optionSet.name, optionSet.displayName)}
-                >
-                  <TreeItemLayout
-                    aria-selected={selection?.kind === "globalOptionSet" && selection.name === optionSet.name}
+              {filteredOptionSets.map((optionSet) => {
+                const isSelected = selection?.kind === "globalOptionSet" && selection.name === optionSet.name;
+                return (
+                  <TreeItem
+                    key={optionSet.name}
+                    itemType="leaf"
+                    value={`optionset:${optionSet.name}`}
+                    onClick={() => void selectGlobalOptionSet(optionSet.name, optionSet.displayName)}
                   >
-                    {optionSet.displayName}
-                  </TreeItemLayout>
-                </TreeItem>
-              ))}
+                    <TreeItemLayout aria-selected={isSelected} style={selectedLayoutStyle(isSelected)}>
+                      {optionSet.displayName}
+                    </TreeItemLayout>
+                  </TreeItem>
+                );
+              })}
             </Tree>
           </TreeItem>
 
           <TreeItem itemType="branch" value="tables">
             <TreeItemLayout>Tables ({filteredTables.length})</TreeItemLayout>
             <Tree>
-              {filteredTables.map((table) => (
-                <TreeItem
-                  key={table.logicalName}
-                  itemType="leaf"
-                  value={`table:${table.logicalName}`}
-                  onClick={() => void selectTable(table.logicalName, table.displayName)}
-                >
-                  <TreeItemLayout
-                    aria-selected={selection?.kind === "table" && selection.logicalName === table.logicalName}
+              {filteredTables.map((table) => {
+                const isSelected = selection?.kind === "table" && selection.logicalName === table.logicalName;
+                return (
+                  <TreeItem
+                    key={table.logicalName}
+                    itemType="leaf"
+                    value={`table:${table.logicalName}`}
+                    onClick={() => void selectTable(table.logicalName, table.displayName)}
                   >
-                    {table.displayName}
-                  </TreeItemLayout>
-                </TreeItem>
-              ))}
+                    <TreeItemLayout aria-selected={isSelected} style={selectedLayoutStyle(isSelected)}>
+                      {table.displayName}
+                    </TreeItemLayout>
+                  </TreeItem>
+                );
+              })}
             </Tree>
           </TreeItem>
         </Tree>

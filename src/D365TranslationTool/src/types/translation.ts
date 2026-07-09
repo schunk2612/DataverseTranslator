@@ -15,7 +15,7 @@ export interface FormLabelTranslationItemDto {
   translatedLabel: string;
 }
 
-/** A single translatable option (choice) value label. */
+/** A single translatable option (choice) value, with both its label and description. */
 export interface OptionSetValueTranslationItemDto {
   optionSetName: string | null;
   entityLogicalName: string | null;
@@ -23,6 +23,15 @@ export interface OptionSetValueTranslationItemDto {
   optionValue: number;
   defaultLabel: string;
   translatedLabel: string;
+  defaultDescription: string;
+  translatedDescription: string;
+}
+
+/** The display name of a global option set, shown as read-only context above its options. */
+export interface OptionSetHeaderDto {
+  name: string;
+  defaultDisplayName: string;
+  translatedDisplayName: string;
 }
 
 /** Counters that let the UI explain why a form-based tab has no rows. */
@@ -41,6 +50,8 @@ export interface TranslationSetDto {
   sections: FormLabelTranslationItemDto[];
   formColumns: FormLabelTranslationItemDto[];
   optionSetValues: OptionSetValueTranslationItemDto[];
+  /** Display name of the selected global option set (only set for a global option set selection). */
+  optionSetHeader?: OptionSetHeaderDto;
   /** Present for table selections; helps diagnose empty form tabs. */
   diagnostics?: TranslationDiagnostics;
 }
@@ -58,13 +69,17 @@ export interface FormLabelSaveItem {
   text: string;
 }
 
-/** A changed option (choice) value translation to be persisted. */
+/**
+ * A changed option (choice) value translation to be persisted. At least one of `label`/`description` is
+ * set; an undefined field means it was not edited and must be left untouched.
+ */
 export interface OptionSetValueSaveItem {
   optionSetName: string | null;
   entityLogicalName: string | null;
   attributeLogicalName: string | null;
   optionValue: number;
-  text: string;
+  label?: string;
+  description?: string;
 }
 
 /** The full set of pending changes for a save-and-publish operation. */
