@@ -5,10 +5,13 @@ import type {
   OptionSetValueTranslationItemDto,
   SaveTranslationsRequest,
   SaveTranslationsResultDto,
+  TableMetadataDto,
+  TableMetadataSaveItem,
   TranslationSetDto,
 } from "../types/translation";
 import type {
   AttributeMetadataRow,
+  EntityMetadataDetailRow,
   EntityMetadataRow,
   GlobalOptionSetDefinition,
   GlobalOptionSetRow,
@@ -101,10 +104,16 @@ export async function getGlobalOptionSets(): Promise<OptionSetListItemDto[]> {
  * Loads all translatable columns, form tab/section/cell labels and local option set values for a table.
  */
 export async function getTableTranslations(entityLogicalName: string, targetLcid: number): Promise<TranslationSetDto> {
-  // Metadata labels (columns, option sets) contain all languages regardless of the caller's UI language,
-  // so they load in parallel in the connection's current context.
-  const [baseLcid, attributesResult, localOptionSetsByAttribute] = await Promise.all([
+  // Metadata labels (table, columns, option sets) contain all languages regardless of the caller's UI
+  // language, so they load in parallel in the connection's current context.
+  const [baseLcid, entityMetadata, attributesResult, localOptionSetsByAttribute] = await Promise.all([
     getBaseLanguageCode(),
+    window.dataverseAPI.getEntityMetadata(entityLogicalName, true, [
+      "LogicalName",
+      "DisplayName",
+      "DisplayCollectionName",
+      "Description",
+    ]) as Promise<EntityMetadataDetailRow>,
     window.dataverseAPI.getEntityRelatedMetadata(entityLogicalName, "Attributes", [
       "LogicalName",
       "AttributeType",
@@ -113,6 +122,16 @@ export async function getTableTranslations(entityLogicalName: string, targetLcid
     ]),
     retrieveAllLocalOptionSets(entityLogicalName),
   ]);
+
+  const tableMetadata: TableMetadataDto = {
+    logicalName: entityLogicalName,
+    defaultDisplayName: getDefaultText(entityMetadata.DisplayName, baseLcid),
+    translatedDisplayName: getText(entityMetadata.DisplayName, targetLcid),
+    defaultCollectionName: getDefaultText(entityMetadata.DisplayCollectionName, baseLcid),
+    translatedCollectionName: getText(entityMetadata.DisplayCollectionName, targetLcid),
+    defaultDescription: getDefaultText(entityMetadata.Description, baseLcid),
+    translatedDescription: getText(entityMetadata.Description, targetLcid),
+  };
 
   const attributes = (attributesResult.value as unknown as AttributeMetadataRow[]).filter(
     (a) => !a.AttributeOf && a.DisplayName,
@@ -148,6 +167,7 @@ export async function getTableTranslations(entityLogicalName: string, targetLcid
 
   return {
     entityLogicalName,
+    tableMetadata,
     columns,
     forms: formBuckets.forms,
     sections: formBuckets.sections,
@@ -201,6 +221,14 @@ export async function saveTableTranslations(
   request: SaveTranslationsRequest,
 ): Promise<SaveTranslationsResultDto> {
   const errors: string[] = [];
+
+  if (request.tableMetadata && Object.keys(request.tableMetadata).length > 0) {
+    try {
+      await saveTableMetadata(entityLogicalName, request.tableMetadata, request.lcid);
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : String(error));
+    }
+  }
 
   await runCollectingErrors(errors, request.columns, async (item) => {
     // updateAttribute uses PUT semantics and requires the full attribute definition.
@@ -260,6 +288,38 @@ export async function saveGlobalOptionSetTranslations(
   }
 
   return { success: errors.length === 0, publishedAtUtc: errors.length === 0 ? new Date().toISOString() : null, errors };
+}
+
+/** Maps the editable table-metadata fields to their Dataverse entity metadata property names. */
+const TABLE_METADATA_PROPERTY: Record<keyof TableMetadataSaveItem, string> = {
+  displayName: "DisplayName",
+  displayCollectionName: "DisplayCollectionName",
+  description: "Description",
+};
+
+/**
+ * Updates the target-language table-level labels (display name, plural name, description) using the
+ * retrieve-modify-PUT pattern that `UpdateEntity` requires. Only edited fields are written;
+ * `mergeLabels` keeps the other languages' labels intact.
+ */
+async function saveTableMetadata(
+  entityLogicalName: string,
+  changes: TableMetadataSaveItem,
+  lcid: number,
+): Promise<void> {
+  const definition = (await window.dataverseAPI.getEntityMetadata(
+    entityLogicalName,
+    true,
+  )) as unknown as Record<string, unknown>;
+
+  for (const [field, property] of Object.entries(TABLE_METADATA_PROPERTY)) {
+    const text = changes[field as keyof TableMetadataSaveItem];
+    if (text !== undefined) {
+      definition[property] = createSingleLanguageLabel(text, lcid);
+    }
+  }
+
+  await window.dataverseAPI.updateEntityDefinition(entityLogicalName, definition, { mergeLabels: true });
 }
 
 /**

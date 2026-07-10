@@ -11,6 +11,15 @@ export interface EntityMetadataRow extends DataverseAPI.EntityMetadata {
   IsCustomizable?: { Value: boolean };
 }
 
+/**
+ * A single table's metadata as returned by `getEntityMetadata`, narrowed to the translatable
+ * table-level labels (display name, plural/collection name, description).
+ */
+export interface EntityMetadataDetailRow extends DataverseAPI.EntityMetadata {
+  DisplayCollectionName?: DataverseAPI.Label | null;
+  Description?: DataverseAPI.Label | null;
+}
+
 /** An attribute row as returned by `getEntityRelatedMetadata(entity, "Attributes", [...])`. */
 export interface AttributeMetadataRow {
   LogicalName: string;

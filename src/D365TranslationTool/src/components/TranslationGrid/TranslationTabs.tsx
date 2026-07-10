@@ -19,9 +19,11 @@ import type {
 } from "../../types/translation";
 import { columnKey, formLabelKey } from "../../types/translationKeys";
 import { OptionSetValueGrid } from "./OptionSetValueGrid";
+import { TableMetadataPanel } from "./TableMetadataPanel";
 import { TranslationDataGrid, type TranslationGridRow } from "./TranslationDataGrid";
 
 const CATEGORY_LABELS: Record<TranslationCategory, string> = {
+  metadata: "Meta Data",
   columns: "Columns",
   forms: "Forms",
   sections: "Sections",
@@ -47,7 +49,7 @@ export function TranslationTabs() {
     editOptionSetDisplayName,
     getOptionSetDisplayName,
   } = useTranslation();
-  const [category, setCategory] = useState<TranslationCategory>("columns");
+  const [category, setCategory] = useState<TranslationCategory>("metadata");
 
   const handleSelect = (_event: SelectTabEvent, data: SelectTabData) => {
     setCategory(data.value as TranslationCategory);
@@ -84,7 +86,9 @@ export function TranslationTabs() {
   }
 
   const visibleCategories: TranslationCategory[] =
-    selection.kind === "table" ? ["columns", "forms", "sections", "formColumns", "optionSetValues"] : ["optionSetValues"];
+    selection.kind === "table"
+      ? ["metadata", "columns", "forms", "sections", "formColumns", "optionSetValues"]
+      : ["optionSetValues"];
 
   // Keep the selected tab valid: a global option set only exposes "Choice values", so fall back to the
   // first visible category when the remembered tab (e.g. "columns") is not available for this selection.
@@ -148,6 +152,9 @@ export function TranslationTabs() {
       )}
 
       <div style={{ overflow: "auto", flex: 1 }}>
+        {activeCategory === "metadata" && translationSet.tableMetadata && (
+          <TableMetadataPanel metadata={translationSet.tableMetadata} />
+        )}
         {activeCategory === "columns" && (
           <TranslationDataGrid<ColumnTranslationItemDto>
             rows={translationSet.columns.map((item) => toColumnRow(item))}
