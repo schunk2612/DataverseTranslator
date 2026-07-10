@@ -1,92 +1,85 @@
 # D365 Translation
 
-Webanwendung zur Übersetzung von Tabellen, Spalten, Formularen (Tabs), Sektionen, Formularspalten und
-Optionswerten in Dynamics 365 Customer Engagement / Dataverse.
+A tool for the [Power Platform ToolBox (PPTB)](https://powerplatformtoolbox.com) to translate tables,
+columns, forms (tabs), sections, form fields and choice (option set) values in Dynamics 365 Customer
+Engagement / Dataverse.
 
-## Architektur
+> For the design rationale and the non-obvious Dataverse/PPTB gotchas (how form labels are loaded via
+> language impersonation, the metadata vs. form-XML split, etc.), see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-- **Backend:** `src/Server/D365Translation.Api` – ASP.NET Core Web API (.NET 8), nutzt
-  `Microsoft.PowerPlatform.Dataverse.Client` für den Dataverse-Zugriff. Die Anwendung ist zustandslos;
-  aktive Dataverse-Verbindungen werden ausschließlich in einem In-Memory-Cache pro Prozess gehalten
-  (siehe `Services/DataverseSessionStore.cs`) und gehen bei einem Neustart verloren.
-- **Frontend:** `src/Client` – React 19 + TypeScript (Vite), UI-Komponenten aus Fluent UI React v9.
+## Architecture
 
-## Verbindungsmodi
+PPTB tools are plain web apps (React + TypeScript + Vite) that the PPTB host (Electron) loads in a
+sandboxed iframe. The host exposes two global APIs:
 
-1. **Aktueller User** – interaktiver Microsoft-Login (OAuth Authorization-Code-Flow gegen Entra ID).
-   Erfordert eine Entra-ID-App-Registrierung mit delegierter Dataverse-Berechtigung
-   (`user_impersonation`), siehe Abschnitt "Voraussetzungen" unten.
-2. **Application User** – Server-zu-Server-Authentifizierung über eine App-Registrierung
-   (ClientId/ClientSecret/TenantId).
-3. **Connection String** – ein vollständiger Dataverse-Connection-String.
+- `window.toolboxAPI` – the active Dataverse connection (`connections.getActiveConnection()`) and
+  platform events. **Connection management is entirely handled by PPTB** – this tool has no connection UI.
+- `window.dataverseAPI` – CRUD, metadata, choice values, custom actions/functions and publishing against
+  the active connection.
 
-Verbindungsprofile werden nicht gespeichert; Zugangsdaten werden bei jeder Verbindung neu eingegeben.
+The whole tool lives in a single project: `src/D365TranslationTool` (no separate backend).
 
-## Voraussetzungen
-
-- .NET 8 SDK
-- Node.js 20+ und npm
-- Für den Modus "Aktueller User": eine Entra-ID-App-Registrierung mit
-  - Redirect-URI `http://localhost:5230/api/auth/callback` (Web-Plattform)
-  - API-Berechtigung `user_impersonation` für Dynamics CRM / die Dataverse-Umgebung
-  - Einem Client-Secret
-
-## Konfiguration (Backend)
-
-In `src/Server/D365Translation.Api/appsettings.Development.json` (lokal, nicht eingecheckt) oder per
-Umgebungsvariablen setzen:
-
-```json
-{
-  "EntraId": {
-    "ClientId": "<App-Registration-ClientId>",
-    "TenantId": "<Tenant-ID>",
-    "ClientSecret": "<Client-Secret>",
-    "RedirectUri": "http://localhost:5230/api/auth/callback"
-  },
-  "Frontend": {
-    "BaseUrl": "http://localhost:5173"
-  }
-}
+```
+src/D365TranslationTool/
+  package.json                 PPTB manifest (name, displayName, icon, features.minAPI, ...)
+  vite.config.ts               IIFE build + HTML tweak for PPTB
+  src/
+    services/
+      dataverseService.ts        Bundles the window.dataverseAPI calls (languages, tables, choices,
+                                  loading/saving/publishing translations)
+      formTranslationService.ts  Reads/writes form labels via language impersonation (see below)
+      formXmlLabelService.ts     Parses/updates tab/section/field labels in the form XML (DOMParser)
+      labelHelper.ts             Reads/creates multi-language label objects
+      lcidLanguageNames.ts       Maps LCIDs to human-readable language names
+    hooks/useConnection.ts       Reads the active PPTB connection, reacts to connection events
+    context/TranslationContext.tsx  Selection (table/choice), target language, unsaved edits
+    components/                  Fluent UI React v9 UI (explorer tree, language selector,
+                                  translation grid with tabs, save-and-publish button)
 ```
 
-## Lokale Entwicklung
+## How form translations work (important)
 
-Backend (Port 5230):
+Column and choice-value translations come from the Dataverse **metadata**, whose `LocalizedLabels`
+contain every installed language at once – simple and fast.
+
+Form tab/section/field labels are different. `systemform.formxml` only ever returns the labels resolved
+to the **calling user's UI language**, and `RetrieveLocLabels` explicitly does not support form elements.
+So there is no API that returns all languages of a form label at once.
+
+This tool uses the same technique as XrmToolBox's *Easy Translator*: it temporarily switches the
+connected user's language (`usersettings`), re-reads the `formxml` for the base and target language, and
+merges the result. Writing works the same way. Consequences to be aware of:
+
+- The connected user's UI language is **temporarily changed** during a form load/save and restored
+  afterwards. Avoid running the tool while actively working in the same Dynamics session in another tab.
+- There is a short delay (~2s per language) after each switch, so loading/saving forms is noticeably
+  slower than columns/choices.
+- Columns and choice values do **not** use impersonation – they stay on the fast metadata path.
+
+## Local development
 
 ```bash
-cd src/Server/D365Translation.Api
-dotnet run
-```
-
-Frontend (Port 5173):
-
-```bash
-cd src/Client
+cd src/D365TranslationTool
 npm install
-npm run dev
+npm run build      # tsc (type-check) + vite build → dist/
 ```
 
-Das Frontend erwartet das Backend standardmäßig unter `http://localhost:5230`
-(überschreibbar via `VITE_API_BASE_URL`).
+To test in the real Power Platform ToolBox: enable debug mode in the PPTB settings and load the project
+directory (the one containing `package.json`) via the debug menu.
 
-## Build
+## Usage
 
-```bash
-# Backend
-cd src/Server/D365Translation.Api
-dotnet build
+1. Select a Dataverse connection in PPTB.
+2. Pick a target language (top right). Only installed languages are offered; the base language is
+   excluded as a target.
+3. Select a table (or a global choice) on the left.
+4. Edit the "Name Selected Language" column across the tabs (Columns / Forms / Sections / Form fields /
+   Choice values).
+5. Click **Save & Publish**.
 
-# Frontend
-cd src/Client
-npm run build
-```
+## Previous implementations
 
-## Bekannte Einschränkungen
-
-- FormXml-Labels (Formulare/Sektionen/Formularspalten) werden direkt aus dem `formxml`-Feld der
-  `systemform`-Tabelle geparst. Das genaue Schema kann je nach Formulartyp und Dataverse-Version leicht
-  abweichen; der Parser überspringt unbekannte/fehlende Label-Knoten defensiv, statt einen Fehler zu
-  werfen (siehe `Services/FormXmlLabelService.cs`).
-- Es gibt keine Persistenz von Verbindungsprofilen und keine Anmeldung an der Anwendung selbst – beides
-  ist für eine spätere Ausbaustufe vorgesehen.
+Earlier iterations existed as a separate ASP.NET Core API + React app, and a spike that tried
+`ExportTranslation`/`ImportTranslation` for forms. The former was dropped in favour of the PPTB
+integration; the latter was dropped because `ExportTranslation` does not expose out-of-the-box form tab
+labels either. See the git history for details.
