@@ -4,6 +4,9 @@ A tool for the [Power Platform ToolBox (PPTB)](https://powerplatformtoolbox.com)
 columns, forms (tabs), sections, form fields and choice (option set) values in Dynamics 365 Customer
 Engagement / Dataverse.
 
+> For the design rationale and the non-obvious Dataverse/PPTB gotchas (how form labels are loaded via
+> language impersonation, the metadata vs. form-XML split, etc.), see [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## Architecture
 
 PPTB tools are plain web apps (React + TypeScript + Vite) that the PPTB host (Electron) loads in a
