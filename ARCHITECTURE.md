@@ -1,0 +1,129 @@
+# D365 Translation – Architecture & design notes
+
+This document captures the architecture, the translation load/save mechanics, and the hard-won
+decisions/gotchas behind them. Much of this ("why it works this way") is not obvious from the code
+alone, so it is kept here for anyone continuing or contributing to the project.
+
+## What this is
+
+A tool for the **Power Platform ToolBox (PPTB)** that translates Dynamics 365 CE / Dataverse
+metadata: table & column display names, form tab/section/field labels, and choice (option set) values
+(label + description) and option-set display names.
+
+- **Stack:** React 18 + TypeScript + Vite. UI: Fluent UI React v9.
+- **Single project:** `src/D365TranslationTool` (no backend). Earlier iterations (ASP.NET Core API +
+  React; an `ExportTranslation` spike) were dropped — see git history / README "Previous implementations".
+- **PPTB host provides** two globals: `window.toolboxAPI` (active connection, events) and
+  `window.dataverseAPI` (CRUD, metadata, options, `execute`, publish). Types from `@pptb/types`.
+- Connection is **managed entirely by PPTB** — no connection UI. `multiConnection` is disabled in the
+  manifest (single connection only). See `src/hooks/useConnection.ts`.
+
+## Architecture (hybrid)
+
+Two data paths, deliberately kept separate:
+
+1. **Metadata path (fast)** — columns, local & global option set values, option-set display name.
+   Metadata `LocalizedLabels` contain **all installed languages at once**, so these load in the
+   connection's current language with no side effects.
+2. **Form labels path (language impersonation)** — form tab/section/field labels. `systemform.formxml`
+   only ever returns labels in the **caller's UI language**, and `RetrieveLocLabels` explicitly excludes
+   form elements. So there is no API returning all languages of a form label at once.
+
+Key files:
+- `src/services/dataverseService.ts` — orchestrates metadata load/save + publish.
+- `src/services/formTranslationService.ts` — the language-impersonation load/save for form labels.
+- `src/services/formXmlLabelService.ts` — parse/apply tab/section/cell labels in formxml (DOMParser).
+- `src/services/labelHelper.ts` — read/create `Label` objects (`getText`, `getDefaultText`, `createSingleLanguageLabel`).
+- `src/context/TranslationContext.tsx` — selection, target language, dirty edits, save orchestration, `isReadOnly`.
+- `src/components/TableExplorer/ExplorerTree.tsx` — left nav (tables + global options), filters, highlight.
+- `src/components/TranslationGrid/*` — tabs, generic grid, option-set grid.
+
+## Loading translations
+
+- **Languages:** `execute({operationName:"RetrieveAvailableLanguages", operationType:"function"})` →
+  `LocaleIds`. Base language from `queryData("organizations?$select=languagecode")`. The base language is
+  excluded as a translation target. (`getLanguages` / `getBaseLanguageCode`, base LCID cached per connection.)
+- **Tables:** `getAllEntitiesMetadata(["LogicalName","DisplayName","IsCustomEntity","IsCustomizable"])`.
+  Returns ALL tables now; the "Editable/All" toggle filters `isCustomizable` client-side (default editable).
+- **Global option sets:** `queryData("GlobalOptionSetDefinitions?$select=Name,DisplayName,IsCustomizable")`.
+- **Table translation set** (`getTableTranslations`):
+  - Columns: `getEntityRelatedMetadata(entity,"Attributes",["LogicalName","AttributeType","AttributeOf","DisplayName"])`,
+    filter out `AttributeOf` (child attrs). base = `getDefaultText`, target = `getText`.
+  - Local option sets: 4 bulk queries, one per attribute cast
+    `EntityDefinitions(LogicalName='x')/Attributes/Microsoft.Dynamics.CRM.{Picklist|MultiSelectPicklist|State|Status}AttributeMetadata?$select=LogicalName&$expand=OptionSet`.
+    Each option carries `Label` and `Description`.
+  - Forms: via `formTranslationService.loadFormLabelBuckets` (impersonation, below).
+- **Global option set** (`getGlobalOptionSetTranslations`): `queryData("GlobalOptionSetDefinitions(Name='x')")`
+  → display name (header, read-only shown) + options (value, label base/target, description base/target).
+  NOTE: single-record OData paths return the object directly (not `{value:[]}`) — cast accordingly.
+
+### Form label load — language impersonation (the important part)
+
+`formTranslationService.loadFormLabelBuckets(entity, baseLcid, targetLcid)`:
+1. Read current user's language settings.
+2. For each of [baseLcid, targetLcid]: **switch the connected user's language**, wait ~2s, re-read the
+   forms' formxml, extract labels (they come back in that language), merge by `formId:objectId`.
+3. **Restore** the original user language.
+Tabs → "Forms", sections → "Sections", cells with a label override → "Form fields".
+This is the XrmToolBox **Easy Translator** technique
+([MscrmTools/MsCrmTools.Translator], `AppCode/FormTranslation.cs`). It is slower and temporarily changes
+the connected user's UI language — the loading spinner warns about this.
+
+## Saving translations
+
+`saveTableTranslations` / `saveGlobalOptionSetTranslations` collect per-item errors (don't abort), then
+publish only if there were no errors. All writes use `MergeLabels: true` so other languages are kept.
+
+- **Columns:** retrieve full attribute metadata, set `DisplayName = createSingleLanguageLabel(text,lcid)`,
+  `updateAttribute(entity, logicalName, def, {mergeLabels:true})` (PUT semantics need full def).
+- **Option values (local & global):** `updateOptionValue({ OptionSetName | EntityLogicalName+AttributeLogicalName,
+  Value, Label?, Description?, MergeLabels:true })`. Only edited fields (label and/or description) are sent.
+  `UpdateOptionValue` supports **both** `Label` and `Description`.
+- **Global option-set display name:** retrieve-modify-PUT — `queryData(GlobalOptionSetDefinitions(Name))`,
+  delete `@odata.context`/`@odata.etag`, set `DisplayName`, `updateGlobalOptionSet(name, def, {mergeLabels:true})`.
+  (`UpdateOptionSet` ignores the Options; only the set's own props change.)
+- **Form labels:** `formTranslationService.saveFormLabels` — impersonate the **base** language, retrieve
+  each affected form's formxml, `applyLabel(formxml, objectId, targetLcid, text)` on changed elements,
+  `update("systemform", formId, {formxml})`, restore language. (Impersonating base keeps unchanged
+  elements' base labels; only changed elements gain a target-language override.)
+- **Publish:** `publishCustomizations(entityLogicalName)` for tables; for option sets a `PublishXml`
+  action `<importexportxml><optionsets><optionset>{name}</optionset></optionsets></importexportxml>`.
+
+## Editable vs read-only
+
+- Tables and option sets carry `isCustomizable` (from `IsCustomizable.Value`). It flows into the
+  `TranslationSelection`. `isReadOnly = selection !== null && !selection.isCustomizable`.
+- When read-only: all inputs `readOnly`, Save&Publish disabled, a warning MessageBar is shown.
+- Left nav: "Editable/All" toggle per group (in the heading `aside` slot); under "All", non-customizable
+  items are tinted reddish `#FFCDC4` (fg `#3B0D05`, muted `#8A3B2E`). Search matches display + technical name.
+
+## Key gotchas / decisions (hard-won)
+
+- **`ExportTranslation` does NOT contain OOB form tab/section labels** (diff-only export). Neither does
+  formxml (base language only) nor `RetrieveLocLabels` (excludes form elements). → language impersonation.
+  (The `ExportTranslation` spike is fully removed.)
+- **PPTB `execute` and collection-bound actions:** unbound actions post to root; a collection-bound action
+  like `ExportTranslation` (bound to `solutions`) needs `entityName:"solution"` **without** `entityId`.
+  (Learned during the spike; not used in the final code.)
+- **`usersettings` pluralization bug in PPTB:** CRUD helpers pluralize to the invalid `usersettingses`.
+  Use the real entity set name **`usersettingscollection`** for both `queryData` read and `update` write
+  (pass it as the first arg to `dataverseAPI.update`). Verified working live.
+- **`systemform.objecttypecode`:** a **string** (logical name) in OData Web API but an **int** in FetchXML.
+  Filter forms with a single OData `eq` on the string; filter form `type` (Main=2, QuickView=6, QuickCreate=7)
+  client-side.
+- **Metadata gives all languages; forms give one.** This asymmetry is the core reason for the hybrid design.
+- **Empty target cell is normal** for not-yet-translated items (esp. custom form labels).
+
+## Contributing / workflow
+
+- Branches: `main` and `dev`, both protected by a min-1-reviewer PR policy (votes reset on push).
+- Flow: create a feature branch → open a PR against **`dev`**.
+- Verify every change before pushing: `cd src/D365TranslationTool && npm run lint && npm run build`
+  (`tsc` runs as part of `build`).
+
+## Open items / future optimizations
+
+- Form load/save latency (~2s per language switch). Could reduce delay or parallelize reads per language.
+- Async progress indicator during save (language switch + publish can take a few seconds).
+- Bundle >500 kB warning — could code-split.
+- Consider persisting the "Editable/All" toggle and remembered target language.
