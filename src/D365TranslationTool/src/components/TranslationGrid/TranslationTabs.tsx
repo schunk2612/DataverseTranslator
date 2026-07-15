@@ -1,4 +1,5 @@
 import {
+  CounterBadge,
   Field,
   Input,
   MessageBar,
@@ -7,18 +8,23 @@ import {
   Tab,
   TabList,
   Text,
+  makeStyles,
+  tokens,
   type SelectTabData,
   type SelectTabEvent,
 } from "@fluentui/react-components";
 import { useState } from "react";
 import { useTranslation } from "../../context/TranslationContext";
+import { describeLanguage } from "../../services/lcidLanguageNames";
 import type { ColumnTranslationItemDto, TranslationCategory } from "../../types/translation";
 import { columnKey } from "../../types/translationKeys";
+import { ContextHeader } from "./ContextHeader";
 import { FormLabelGroups } from "./FormLabelGroups";
 import { NameTranslationGrid } from "./NameTranslationGrid";
 import { OptionSetValueGrid } from "./OptionSetValueGrid";
 import { OptionSetValueGroups } from "./OptionSetValueGroups";
 import { TableMetadataPanel } from "./TableMetadataPanel";
+import { categoryCounts, openCount, sumCounts, type CategoryCount } from "./translationCounts";
 import { TranslationDataGrid, type TranslationGridRow } from "./TranslationDataGrid";
 
 const CATEGORY_LABELS: Record<TranslationCategory, string> = {
@@ -32,11 +38,55 @@ const CATEGORY_LABELS: Record<TranslationCategory, string> = {
   formColumns: "Form fields",
 };
 
+const useStyles = makeStyles({
+  root: {
+    display: "flex",
+    flexDirection: "column",
+    height: "100%",
+  },
+  placeholder: {
+    padding: tokens.spacingVerticalXXXL,
+    color: tokens.colorNeutralForeground3,
+  },
+  tabList: {
+    paddingLeft: tokens.spacingHorizontalM,
+    borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+  },
+  tabLabel: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalXS,
+  },
+  bar: {
+    padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalS} 0`,
+  },
+  optionSetHeader: {
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalXS,
+    padding: `${tokens.spacingVerticalM} ${tokens.spacingHorizontalS} ${tokens.spacingVerticalXS}`,
+  },
+  optionSetFields: {
+    display: "flex",
+    gap: tokens.spacingHorizontalL,
+    alignItems: "end",
+    flexWrap: "wrap",
+  },
+  field: {
+    minWidth: "240px",
+  },
+  scroll: {
+    overflow: "auto",
+    flexGrow: 1,
+  },
+});
+
 /**
  * Tabbed view over the translation categories (meta data, columns, options, and the form-based tabs /
  * sections / form fields) for the currently selected table, or just the options for a global option set.
  */
 export function TranslationTabs() {
+  const styles = useStyles();
   const {
     selection,
     lcid,
@@ -56,16 +106,12 @@ export function TranslationTabs() {
   };
 
   if (!selection) {
-    return (
-      <div style={{ padding: "32px", color: "var(--colorNeutralForeground3)" }}>
-        Please select a table or a global choice on the left.
-      </div>
-    );
+    return <div className={styles.placeholder}>Please select a table or a global choice on the left.</div>;
   }
 
   if (error) {
     return (
-      <div style={{ padding: "32px" }}>
+      <div style={{ padding: tokens.spacingVerticalXXXL }}>
         <MessageBar intent="error">
           <MessageBarBody>{error}</MessageBarBody>
         </MessageBar>
@@ -74,15 +120,16 @@ export function TranslationTabs() {
   }
 
   if (lcid === null) {
-    return (
-      <div style={{ padding: "32px", color: "var(--colorNeutralForeground3)" }}>
-        Please select a target language in the top right first.
-      </div>
-    );
+    return <div className={styles.placeholder}>Please select a target language in the top right first.</div>;
   }
 
   if (isLoading || !translationSet) {
-    return <Spinner label="Loading translations (switching language, this may take a moment)..." style={{ padding: "32px" }} />;
+    return (
+      <Spinner
+        label="Loading translations (switching language, this may take a moment)..."
+        style={{ padding: tokens.spacingVerticalXXXL }}
+      />
+    );
   }
 
   const visibleCategories: TranslationCategory[] =
@@ -93,6 +140,11 @@ export function TranslationTabs() {
   // Keep the selected tab valid: a global option set only exposes "Options", so fall back to the
   // first visible category when the remembered tab (e.g. "columns") is not available for this selection.
   const activeCategory = visibleCategories.includes(category) ? category : visibleCategories[0];
+
+  const counts = categoryCounts(translationSet);
+  const overall = sumCounts(counts, visibleCategories);
+  const title = selection.displayName;
+  const technicalName = selection.kind === "table" ? selection.logicalName : selection.name;
 
   const isFormCategory =
     activeCategory === "tabs" || activeCategory === "sections" || activeCategory === "formColumns";
@@ -105,17 +157,27 @@ export function TranslationTabs() {
   const header = translationSet.optionSetHeader;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <TabList selectedValue={activeCategory} onTabSelect={handleSelect}>
+    <div className={styles.root}>
+      <ContextHeader
+        title={title}
+        technicalName={technicalName}
+        targetLanguage={describeLanguage(lcid)}
+        count={overall}
+      />
+
+      <TabList className={styles.tabList} selectedValue={activeCategory} onTabSelect={handleSelect}>
         {visibleCategories.map((value) => (
           <Tab key={value} value={value}>
-            {CATEGORY_LABELS[value]}
+            <span className={styles.tabLabel}>
+              {CATEGORY_LABELS[value]}
+              <TabCount count={counts[value]} />
+            </span>
           </Tab>
         ))}
       </TabList>
 
       {isReadOnly && (
-        <div style={{ padding: "8px 8px 0" }}>
+        <div className={styles.bar}>
           <MessageBar intent="warning">
             <MessageBarBody>This item is managed and cannot be edited. All fields are read-only.</MessageBarBody>
           </MessageBar>
@@ -123,13 +185,13 @@ export function TranslationTabs() {
       )}
 
       {activeCategory === "optionSetValues" && header && (
-        <div style={{ padding: "12px 8px 4px", display: "flex", flexDirection: "column", gap: "6px" }}>
+        <div className={styles.optionSetHeader}>
           <Text weight="semibold">{header.name}</Text>
-          <div style={{ display: "flex", gap: "16px", alignItems: "end", flexWrap: "wrap" }}>
-            <Field label="Display name (default language)" style={{ minWidth: "240px" }}>
+          <div className={styles.optionSetFields}>
+            <Field label="Display name (default language)" className={styles.field}>
               <Input value={header.defaultDisplayName} readOnly />
             </Field>
-            <Field label="Display name (selected language)" style={{ minWidth: "240px" }}>
+            <Field label="Display name (selected language)" className={styles.field}>
               <Input
                 readOnly={isReadOnly}
                 value={getOptionSetDisplayName(header.translatedDisplayName)}
@@ -141,7 +203,7 @@ export function TranslationTabs() {
       )}
 
       {isFormCategory && currentFormBucketEmpty && diagnostics && (
-        <div style={{ padding: "8px 8px 0" }}>
+        <div className={styles.bar}>
           <MessageBar intent="info">
             <MessageBarBody>
               No labels of this category were found in the {diagnostics.formsTranslatable} translatable form(s) of this
@@ -151,7 +213,7 @@ export function TranslationTabs() {
         </div>
       )}
 
-      <div style={{ overflow: "auto", flex: 1 }}>
+      <div className={styles.scroll}>
         {activeCategory === "metadata" && translationSet.tableMetadata && (
           <TableMetadataPanel metadata={translationSet.tableMetadata} />
         )}
@@ -165,18 +227,10 @@ export function TranslationTabs() {
           />
         )}
         {activeCategory === "views" && (
-          <NameTranslationGrid
-            items={translationSet.viewNames}
-            contextHeader="View type"
-            emptyMessage="No views found."
-          />
+          <NameTranslationGrid items={translationSet.viewNames} contextHeader="View type" emptyMessage="No views found." />
         )}
         {activeCategory === "forms" && (
-          <NameTranslationGrid
-            items={translationSet.formNames}
-            contextHeader="Form type"
-            emptyMessage="No forms found."
-          />
+          <NameTranslationGrid items={translationSet.formNames} contextHeader="Form type" emptyMessage="No forms found." />
         )}
         {activeCategory === "tabs" && (
           <FormLabelGroups items={translationSet.tabs} emptyMessage="No form tabs found." />
@@ -195,6 +249,23 @@ export function TranslationTabs() {
           ))}
       </div>
     </div>
+  );
+}
+
+/** A per-tab count badge: the category's translatable total, highlighted while items are still open. */
+function TabCount({ count }: { count: CategoryCount }) {
+  if (count.total === 0) {
+    return null;
+  }
+  const open = openCount(count);
+  return (
+    <CounterBadge
+      count={count.total}
+      size="small"
+      appearance={open > 0 ? "filled" : "ghost"}
+      color="informative"
+      aria-label={`${count.translated} of ${count.total} translated`}
+    />
   );
 }
 
