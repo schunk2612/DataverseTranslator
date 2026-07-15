@@ -47,11 +47,15 @@ interface TranslationContextValue {
   isLoading: boolean;
   error: string | null;
   isDirty: boolean;
+  /** Read-only count of pending (unsaved) edits across all categories, for display in the UI. */
+  dirtyCount: number;
   isSaving: boolean;
   /** True when the current selection is a managed option set that cannot be edited. */
   isReadOnly: boolean;
 
   setLcid: (lcid: number) => void;
+  /** Discards all pending edits (reverts the UI to the loaded values) without touching the server. */
+  discardChanges: () => void;
   selectTable: (logicalName: string, displayName: string, isCustomizable: boolean) => Promise<void>;
   selectGlobalOptionSet: (name: string, displayName: string, isCustomizable: boolean) => Promise<void>;
 
@@ -290,13 +294,15 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
     loadTranslations,
   ]);
 
-  const isDirty =
-    dirtyColumns.size > 0 ||
-    dirtyFormLabels.size > 0 ||
-    dirtyOptionSetValues.size > 0 ||
-    dirtyOptionSetDisplayName !== undefined ||
-    Object.keys(dirtyTableMetadata).length > 0 ||
-    dirtyRecordNames.size > 0;
+  const dirtyCount =
+    dirtyColumns.size +
+    dirtyFormLabels.size +
+    dirtyOptionSetValues.size +
+    dirtyRecordNames.size +
+    Object.keys(dirtyTableMetadata).length +
+    (dirtyOptionSetDisplayName !== undefined ? 1 : 0);
+
+  const isDirty = dirtyCount > 0;
 
   const isReadOnly = selection !== null && !selection.isCustomizable;
 
@@ -308,9 +314,11 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
       isLoading,
       error,
       isDirty,
+      dirtyCount,
       isSaving,
       isReadOnly,
       setLcid,
+      discardChanges: resetDirty,
       selectTable,
       selectGlobalOptionSet,
       editColumn,
@@ -335,9 +343,11 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
       isLoading,
       error,
       isDirty,
+      dirtyCount,
       isSaving,
       isReadOnly,
       setLcid,
+      resetDirty,
       selectTable,
       selectGlobalOptionSet,
       editColumn,

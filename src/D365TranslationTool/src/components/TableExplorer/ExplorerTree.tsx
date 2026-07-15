@@ -5,38 +5,97 @@ import {
   Tree,
   TreeItem,
   TreeItemLayout,
+  makeStyles,
+  mergeClasses,
+  tokens,
   type TreeItemOpenChangeData,
   type TreeItemOpenChangeEvent,
 } from "@fluentui/react-components";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { LockClosedRegular } from "@fluentui/react-icons";
+import { useEffect, useMemo, useState } from "react";
 import { getGlobalOptionSets, getTables } from "../../services/dataverseService";
 import { useTranslation } from "../../context/TranslationContext";
 import type { OptionSetListItemDto, TableListItemDto } from "../../types/metadata";
 
-/** Visual highlight applied to the currently selected tree item so it stays easy to spot. */
-function selectedLayoutStyle(isSelected: boolean): CSSProperties | undefined {
-  return isSelected
-    ? { backgroundColor: "var(--colorBrandBackground2)", fontWeight: 600, borderRadius: "4px" }
-    : undefined;
-}
-
-/** Reddish tint marking a non-customizable (non-editable) option set when the "All" filter is active. */
-const NON_EDITABLE_BACKGROUND = "#FFCDC4";
-const NON_EDITABLE_FOREGROUND = "#3B0D05";
-const NON_EDITABLE_MUTED_FOREGROUND = "#8A3B2E";
+const useStyles = makeStyles({
+  root: {
+    display: "flex",
+    flexDirection: "column",
+    height: "100%",
+  },
+  searchBar: {
+    padding: tokens.spacingVerticalS,
+    borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+  },
+  fullWidth: {
+    width: "100%",
+  },
+  message: {
+    padding: tokens.spacingVerticalS,
+  },
+  errorMessage: {
+    padding: tokens.spacingVerticalS,
+    color: tokens.colorPaletteRedForeground1,
+  },
+  scroll: {
+    overflowY: "auto",
+    flexGrow: 1,
+  },
+  // Selection highlight: a brand accent bar plus a subtle brand-tinted background (readable in both themes).
+  selected: {
+    backgroundColor: tokens.colorBrandBackground2,
+    fontWeight: tokens.fontWeightSemibold,
+    borderRadius: tokens.borderRadiusMedium,
+    boxShadow: `inset ${tokens.spacingHorizontalXXS} 0 0 0 ${tokens.colorBrandStroke1}`,
+  },
+  label: {
+    display: "flex",
+    flexDirection: "column",
+    minWidth: 0,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  displayRow: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalXS,
+    minWidth: 0,
+  },
+  displayName: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  technicalName: {
+    color: tokens.colorNeutralForeground3,
+    fontSize: tokens.fontSizeBase100,
+    fontWeight: tokens.fontWeightRegular,
+  },
+  // Managed (non-editable) items: muted, not alarming — a small lock instead of a red tint.
+  managed: {
+    color: tokens.colorNeutralForeground3,
+  },
+  lockIcon: {
+    flexShrink: 0,
+    fontSize: tokens.fontSizeBase200,
+    color: tokens.colorNeutralForeground3,
+  },
+});
 
 /**
- * Style for a table / option set row: the selection highlight takes precedence, otherwise a
- * non-customizable item is tinted red so it stands out as not editable.
+ * Renders a tree item label: the display name (with a lock icon for managed items) and the muted
+ * technical (schema) name on the line below.
  */
-function itemLayoutStyle(isSelected: boolean, isCustomizable: boolean): CSSProperties | undefined {
-  if (isSelected) {
-    return selectedLayoutStyle(true);
-  }
-  if (!isCustomizable) {
-    return { backgroundColor: NON_EDITABLE_BACKGROUND, color: NON_EDITABLE_FOREGROUND, borderRadius: "4px" };
-  }
-  return undefined;
+function ItemLabel({ displayName, technicalName, locked }: { displayName: string; technicalName: string; locked: boolean }) {
+  const styles = useStyles();
+  return (
+    <span className={styles.label}>
+      <span className={styles.displayRow}>
+        <span className={styles.displayName}>{displayName}</span>
+        {locked && <LockClosedRegular className={styles.lockIcon} aria-label="Managed (read-only)" />}
+      </span>
+      <span className={styles.technicalName}>{technicalName}</span>
+    </span>
+  );
 }
 
 /**
@@ -46,21 +105,7 @@ function itemLayoutStyle(isSelected: boolean, isCustomizable: boolean): CSSPrope
 function filterSwitch(checked: boolean, onChange: (checked: boolean) => void) {
   return (
     <span onClick={(e) => e.stopPropagation()}>
-      <Switch
-        checked={checked}
-        label={checked ? "Editable" : "All"}
-        onChange={(_, data) => onChange(data.checked)}
-      />
-    </span>
-  );
-}
-
-/** Renders a tree item as its display name with the muted technical (schema) name on the line below. */
-function itemLabel(displayName: string, technicalName: string, mutedColor = "var(--colorNeutralForeground3)") {
-  return (
-    <span style={{ display: "flex", flexDirection: "column", minWidth: 0, lineHeight: 1.25 }}>
-      <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{displayName}</span>
-      <span style={{ color: mutedColor, fontSize: "11px", fontWeight: 400 }}>{technicalName}</span>
+      <Switch checked={checked} label={checked ? "Editable" : "All"} onChange={(_, data) => onChange(data.checked)} />
     </span>
   );
 }
@@ -76,6 +121,7 @@ interface ExplorerTreeProps {
  * translatable values.
  */
 export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
+  const styles = useStyles();
   const { selection, selectTable, selectGlobalOptionSet } = useTranslation();
 
   const [tables, setTables] = useState<TableListItemDto[]>([]);
@@ -142,20 +188,20 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <div style={{ padding: "8px" }}>
+    <div className={styles.root}>
+      <div className={styles.searchBar}>
         <Input
           placeholder="Search..."
           value={search}
           onChange={(_, data) => setSearch(data.value)}
-          style={{ width: "100%" }}
+          className={styles.fullWidth}
         />
       </div>
 
-      {isLoading && <Spinner label="Loading..." style={{ padding: "8px" }} />}
-      {error && <div style={{ color: "var(--colorPaletteRedForeground1)", padding: "8px" }}>{error}</div>}
+      {isLoading && <Spinner label="Loading..." className={styles.message} />}
+      {error && <div className={styles.errorMessage}>{error}</div>}
 
-      <div style={{ overflowY: "auto", flex: 1 }}>
+      <div className={styles.scroll}>
         <Tree aria-label="Dataverse Explorer" openItems={openItems} onOpenChange={handleOpenChange}>
           <TreeItem itemType="branch" value="optionsets">
             <TreeItemLayout aside={filterSwitch(onlyEditableOptionSets, setOnlyEditableOptionSets)}>
@@ -164,7 +210,7 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
             <Tree>
               {filteredOptionSets.map((optionSet) => {
                 const isSelected = selection?.kind === "globalOptionSet" && selection.name === optionSet.name;
-                const nonEditable = !isSelected && !optionSet.isCustomizable;
+                const locked = !optionSet.isCustomizable;
                 return (
                   <TreeItem
                     key={optionSet.name}
@@ -174,13 +220,9 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
                   >
                     <TreeItemLayout
                       aria-selected={isSelected}
-                      style={itemLayoutStyle(isSelected, optionSet.isCustomizable)}
+                      className={mergeClasses(isSelected && styles.selected, locked && !isSelected && styles.managed)}
                     >
-                      {itemLabel(
-                        optionSet.displayName,
-                        optionSet.name,
-                        nonEditable ? NON_EDITABLE_MUTED_FOREGROUND : undefined,
-                      )}
+                      <ItemLabel displayName={optionSet.displayName} technicalName={optionSet.name} locked={locked} />
                     </TreeItemLayout>
                   </TreeItem>
                 );
@@ -195,7 +237,7 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
             <Tree>
               {filteredTables.map((table) => {
                 const isSelected = selection?.kind === "table" && selection.logicalName === table.logicalName;
-                const nonEditable = !isSelected && !table.isCustomizable;
+                const locked = !table.isCustomizable;
                 return (
                   <TreeItem
                     key={table.logicalName}
@@ -203,12 +245,11 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
                     value={`table:${table.logicalName}`}
                     onClick={() => void selectTable(table.logicalName, table.displayName, table.isCustomizable)}
                   >
-                    <TreeItemLayout aria-selected={isSelected} style={itemLayoutStyle(isSelected, table.isCustomizable)}>
-                      {itemLabel(
-                        table.displayName,
-                        table.logicalName,
-                        nonEditable ? NON_EDITABLE_MUTED_FOREGROUND : undefined,
-                      )}
+                    <TreeItemLayout
+                      aria-selected={isSelected}
+                      className={mergeClasses(isSelected && styles.selected, locked && !isSelected && styles.managed)}
+                    >
+                      <ItemLabel displayName={table.displayName} technicalName={table.logicalName} locked={locked} />
                     </TreeItemLayout>
                   </TreeItem>
                 );
