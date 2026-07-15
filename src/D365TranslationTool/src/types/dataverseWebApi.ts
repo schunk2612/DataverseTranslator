@@ -62,6 +62,14 @@ export interface SystemFormRow {
   formxml: string;
 }
 
+/** A `savedquery` (view) row as returned by `queryData("savedqueries?...")`. */
+export interface SavedQueryRow {
+  savedqueryid: string;
+  name: string;
+  /** Numeric view type (0 = public, 4 = quick find, 64 = lookup, ...). */
+  querytype: number;
+}
+
 /** Response shape of the `RetrieveAvailableLanguages` unbound function. */
 export interface RetrieveAvailableLanguagesResult {
   LocaleIds: number[];

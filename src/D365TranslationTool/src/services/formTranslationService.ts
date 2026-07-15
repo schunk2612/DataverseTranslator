@@ -1,18 +1,25 @@
-import type { SystemFormRow } from "../types/dataverseWebApi";
-import type { FormLabelSaveItem, FormLabelTranslationItemDto } from "../types/translation";
+import type { SavedQueryRow, SystemFormRow } from "../types/dataverseWebApi";
+import type {
+  FormLabelSaveItem,
+  FormLabelTranslationItemDto,
+  NameTranslationItemDto,
+  NameTranslationSaveItem,
+} from "../types/translation";
 import { applyLabel, extractLabels } from "./formXmlLabelService";
 
 /**
- * Reads and writes form tab/section/field label translations.
+ * Reads and writes form/view translations that are NOT exposed with all languages at once.
  *
- * Form (tab/section/cell) labels are NOT exposed with all languages at once by any API: `systemform.formxml`
- * only ever returns the labels resolved to the **calling user's UI language**, and `RetrieveLocLabels`
- * explicitly excludes form elements. The established technique (used by XrmToolBox's Easy Translator) is to
- * temporarily switch the connected user's language, re-read the `formxml` for each language, and merge the
- * results. Writing works the same way. This module encapsulates that language-impersonation dance.
+ * - **Form/view labels** (tab/section/field labels): `systemform.formxml` only ever returns labels resolved
+ *   to the calling user's UI language, and `RetrieveLocLabels` excludes form elements.
+ * - **Form/view names** (`systemform.name`, `savedquery.name`): these are localized per user language too.
+ *
+ * The established technique (XrmToolBox's Easy Translator) is to temporarily switch the connected user's
+ * language, re-read under each language, and merge. Writing works the same way. This module encapsulates
+ * that language-impersonation dance; all of the above is read in a single impersonation loop.
  */
 
-/** Delay after switching the user language before the change is reflected in `formxml` retrieval. */
+/** Delay after switching the user language before the change is reflected in retrieval. */
 const LANGUAGE_SWITCH_DELAY_MS = 2000;
 
 /**
@@ -23,6 +30,28 @@ const USER_SETTINGS_ENTITY_SET = "usersettingscollection";
 
 /** Dataverse form types containing user-facing translatable labels: Main (2), Quick View (6), Quick Create (7). */
 const TRANSLATABLE_FORM_TYPES = new Set([2, 6, 7]);
+
+/** Update target for form names. `systemform` (logical) is the proven working target for form updates. */
+const FORM_UPDATE_ENTITY = "systemform";
+/**
+ * Update target for view names. The real entity set name is used because PPTB's pluralizer cannot be
+ * trusted for `savedquery` (see the `usersettings` gotcha).
+ */
+const VIEW_UPDATE_ENTITY = "savedqueries";
+
+/** Human-readable labels for the form types, shown as the first grid column. */
+const FORM_TYPE_LABELS: Record<number, string> = { 2: "Main", 6: "Quick View", 7: "Quick Create" };
+
+/** Human-readable labels for the common `savedquery.querytype` values, shown as the first grid column. */
+const VIEW_TYPE_LABELS: Record<number, string> = {
+  0: "Public",
+  1: "Advanced Find",
+  2: "Associated",
+  4: "Quick Find",
+  8: "Sub-grid",
+  16: "Outlook Filters",
+  64: "Lookup",
+};
 
 /** The connected user's language preferences, captured so they can be restored afterwards. */
 interface UserLanguageSettings {
@@ -45,28 +74,35 @@ export async function getUserUiLanguage(): Promise<number> {
   return settings.uiLanguageId;
 }
 
-/** The three form label buckets plus diagnostic counters. */
-export interface FormLabelBuckets {
+/** The three form label buckets, the form/view name lists and diagnostic counters. */
+export interface ImpersonatedTranslations {
   /** Form tab labels (elementType "Tab"). */
   tabs: FormLabelTranslationItemDto[];
   sections: FormLabelTranslationItemDto[];
   formColumns: FormLabelTranslationItemDto[];
+  /** View names (savedquery.name). */
+  viewNames: NameTranslationItemDto[];
+  /** Form names (systemform.name). */
+  formNames: NameTranslationItemDto[];
   formsTranslatable: number;
   formLabelsExtracted: number;
 }
 
 /**
- * Loads all translatable form labels for a table in both the base and target language by impersonating
- * each language and merging the `formxml` labels. Restores the original user language afterwards.
+ * Loads all impersonation-only translations for a table (form/view names and form tab/section/field
+ * labels) in both the base and target language, by switching the user language once per language and
+ * reading everything in that pass. Restores the original user language afterwards.
  */
-export async function loadFormLabelBuckets(
+export async function loadImpersonatedTranslations(
   entityLogicalName: string,
   baseLcid: number,
   targetLcid: number,
-): Promise<FormLabelBuckets> {
+): Promise<ImpersonatedTranslations> {
   const settings = await getUserLanguageSettings();
   const lcids = baseLcid === targetLcid ? [baseLcid] : [baseLcid, targetLcid];
   const aggregated = new Map<string, AggregatedFormLabel>();
+  const formNameAccumulators = new Map<string, NameAccumulator>();
+  const viewNameAccumulators = new Map<string, NameAccumulator>();
   let formsTranslatable = 0;
 
   try {
@@ -78,6 +114,7 @@ export async function loadFormLabelBuckets(
       formsTranslatable = forms.length;
 
       for (const form of forms) {
+        accumulateName(formNameAccumulators, form.formid, FORM_TYPE_LABELS[form.type] ?? "Form", lcid, form.name);
         for (const label of extractLabels(form.formxml)) {
           const key = `${form.formid}:${label.objectId}`;
           let entry = aggregated.get(key);
@@ -98,15 +135,27 @@ export async function loadFormLabelBuckets(
           }
         }
       }
+
+      for (const view of await retrieveViews(entityLogicalName)) {
+        accumulateName(
+          viewNameAccumulators,
+          view.savedqueryid,
+          VIEW_TYPE_LABELS[view.querytype] ?? "View",
+          lcid,
+          view.name,
+        );
+      }
     }
   } finally {
     await restoreUserLanguage(settings);
   }
 
-  const buckets: FormLabelBuckets = {
+  const buckets: ImpersonatedTranslations = {
     tabs: [],
     sections: [],
     formColumns: [],
+    viewNames: buildNameItems(viewNameAccumulators, VIEW_UPDATE_ENTITY, baseLcid, targetLcid),
+    formNames: buildNameItems(formNameAccumulators, FORM_UPDATE_ENTITY, baseLcid, targetLcid),
     formsTranslatable,
     formLabelsExtracted: aggregated.size,
   };
@@ -175,6 +224,39 @@ export async function saveFormLabels(
   }
 }
 
+/**
+ * Persists changed form/view names for the target language. Each `name` field is localized per user
+ * language, so the user language is switched to the TARGET language for the writes (this sets only that
+ * language's variant, keeping the base-language name), then restored. Individual failures are reported via
+ * `collectError` without aborting the rest.
+ */
+export async function saveRecordNames(
+  names: NameTranslationSaveItem[],
+  targetLcid: number,
+  collectError: (message: string) => void,
+): Promise<void> {
+  if (names.length === 0) {
+    return;
+  }
+
+  const settings = await getUserLanguageSettings();
+
+  try {
+    await setUserLanguage(settings.userId, targetLcid);
+    await delay(LANGUAGE_SWITCH_DELAY_MS);
+
+    for (const change of names) {
+      try {
+        await window.dataverseAPI.update(change.entitySet, change.recordId, { name: change.text });
+      } catch (error) {
+        collectError(error instanceof Error ? error.message : String(error));
+      }
+    }
+  } finally {
+    await restoreUserLanguage(settings);
+  }
+}
+
 /** A form label aggregated across language passes. */
 interface AggregatedFormLabel {
   formId: string;
@@ -183,6 +265,45 @@ interface AggregatedFormLabel {
   elementType: "Tab" | "Section" | "Cell";
   name: string;
   textByLcid: Map<number, string>;
+}
+
+/** A record name (form/view) aggregated across language passes. */
+interface NameAccumulator {
+  recordId: string;
+  context: string;
+  nameByLcid: Map<number, string>;
+}
+
+function accumulateName(
+  accumulators: Map<string, NameAccumulator>,
+  recordId: string,
+  context: string,
+  lcid: number,
+  name: string,
+): void {
+  let entry = accumulators.get(recordId);
+  if (!entry) {
+    entry = { recordId, context, nameByLcid: new Map<number, string>() };
+    accumulators.set(recordId, entry);
+  }
+  entry.nameByLcid.set(lcid, name);
+}
+
+function buildNameItems(
+  accumulators: Map<string, NameAccumulator>,
+  entitySet: string,
+  baseLcid: number,
+  targetLcid: number,
+): NameTranslationItemDto[] {
+  return Array.from(accumulators.values())
+    .map((entry) => ({
+      entitySet,
+      recordId: entry.recordId,
+      context: entry.context,
+      defaultLabel: entry.nameByLcid.get(baseLcid) ?? "",
+      translatedLabel: entry.nameByLcid.get(targetLcid) ?? "",
+    }))
+    .sort((a, b) => a.defaultLabel.localeCompare(b.defaultLabel, "en"));
 }
 
 async function getCurrentUserId(): Promise<string> {
@@ -224,12 +345,19 @@ function restoreUserLanguage(settings: UserLanguageSettings): Promise<void> {
   });
 }
 
-async function retrieveForms(entityLogicalName: string): Promise<SystemFormRow[]> {
+async function retrieveForms(entityLogicalName: string): Promise<Array<SystemFormRow & { type: number }>> {
   const result = await window.dataverseAPI.queryData(
     `systemforms?$select=formid,name,type,formxml&$filter=objecttypecode eq '${entityLogicalName}'`,
   );
   const rows = result.value as unknown as Array<SystemFormRow & { type: number }>;
   return rows.filter((f) => TRANSLATABLE_FORM_TYPES.has(f.type));
+}
+
+async function retrieveViews(entityLogicalName: string): Promise<SavedQueryRow[]> {
+  const result = await window.dataverseAPI.queryData(
+    `savedqueries?$select=savedqueryid,name,querytype&$filter=returnedtypecode eq '${entityLogicalName}'`,
+  );
+  return result.value as unknown as SavedQueryRow[];
 }
 
 function groupByForm(formLabels: FormLabelSaveItem[]): Map<string, FormLabelSaveItem[]> {

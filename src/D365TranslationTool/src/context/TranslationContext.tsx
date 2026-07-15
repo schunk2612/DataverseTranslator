@@ -3,13 +3,14 @@ import * as dataverseService from "../services/dataverseService";
 import type {
   ColumnTranslationItemDto,
   FormLabelTranslationItemDto,
+  NameTranslationItemDto,
   OptionSetValueTranslationItemDto,
   SaveTranslationsResultDto,
   TableMetadataField,
   TableMetadataSaveItem,
   TranslationSetDto,
 } from "../types/translation";
-import { columnKey, formLabelKey, optionSetValueKey } from "../types/translationKeys";
+import { columnKey, formLabelKey, nameTranslationKey, optionSetValueKey } from "../types/translationKeys";
 
 /** What is currently selected in the explorer tree: a table, or a single global option set. */
 export type TranslationSelection =
@@ -33,6 +34,12 @@ interface DirtyOptionSetValue {
   description?: string;
 }
 
+interface DirtyRecordName {
+  entitySet: string;
+  recordId: string;
+  text: string;
+}
+
 interface TranslationContextValue {
   selection: TranslationSelection | null;
   lcid: number | null;
@@ -54,11 +61,13 @@ interface TranslationContextValue {
   editOptionSetValueDescription: (item: OptionSetValueTranslationItemDto, text: string) => void;
   editOptionSetDisplayName: (text: string) => void;
   editTableMetadata: (field: TableMetadataField, text: string) => void;
+  editRecordName: (item: NameTranslationItemDto, text: string) => void;
   getEditedValue: (key: string, fallback: string) => string;
   getOptionSetValueLabel: (item: OptionSetValueTranslationItemDto) => string;
   getOptionSetValueDescription: (item: OptionSetValueTranslationItemDto) => string;
   getOptionSetDisplayName: (fallback: string) => string;
   getTableMetadataValue: (field: TableMetadataField, fallback: string) => string;
+  getRecordName: (item: NameTranslationItemDto) => string;
 
   saveAndPublish: () => Promise<SaveTranslationsResultDto | null>;
 }
@@ -82,6 +91,7 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
   const [dirtyOptionSetValues, setDirtyOptionSetValues] = useState<Map<string, DirtyOptionSetValue>>(new Map());
   const [dirtyOptionSetDisplayName, setDirtyOptionSetDisplayName] = useState<string | undefined>(undefined);
   const [dirtyTableMetadata, setDirtyTableMetadata] = useState<TableMetadataSaveItem>({});
+  const [dirtyRecordNames, setDirtyRecordNames] = useState<Map<string, DirtyRecordName>>(new Map());
 
   const resetDirty = useCallback(() => {
     setDirtyColumns(new Map());
@@ -89,6 +99,7 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
     setDirtyOptionSetValues(new Map());
     setDirtyOptionSetDisplayName(undefined);
     setDirtyTableMetadata({});
+    setDirtyRecordNames(new Map());
   }, []);
 
   const loadTranslations = useCallback(
@@ -218,6 +229,17 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
     [dirtyTableMetadata],
   );
 
+  const editRecordName = useCallback((item: NameTranslationItemDto, text: string) => {
+    setDirtyRecordNames((prev) =>
+      new Map(prev).set(nameTranslationKey(item), { entitySet: item.entitySet, recordId: item.recordId, text }),
+    );
+  }, []);
+
+  const getRecordName = useCallback(
+    (item: NameTranslationItemDto) => dirtyRecordNames.get(nameTranslationKey(item))?.text ?? item.translatedLabel,
+    [dirtyRecordNames],
+  );
+
   const saveAndPublish = useCallback(async (): Promise<SaveTranslationsResultDto | null> => {
     if (!selection || lcid === null) {
       return null;
@@ -231,6 +253,7 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
         columns: Array.from(dirtyColumns.entries()).map(([logicalName, text]) => ({ logicalName, text })),
         formLabels: Array.from(dirtyFormLabels.values()),
         optionSetValues: Array.from(dirtyOptionSetValues.values()),
+        recordNames: Array.from(dirtyRecordNames.values()),
         tableMetadata: Object.keys(dirtyTableMetadata).length > 0 ? dirtyTableMetadata : undefined,
       };
 
@@ -263,6 +286,7 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
     dirtyOptionSetValues,
     dirtyOptionSetDisplayName,
     dirtyTableMetadata,
+    dirtyRecordNames,
     loadTranslations,
   ]);
 
@@ -271,7 +295,8 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
     dirtyFormLabels.size > 0 ||
     dirtyOptionSetValues.size > 0 ||
     dirtyOptionSetDisplayName !== undefined ||
-    Object.keys(dirtyTableMetadata).length > 0;
+    Object.keys(dirtyTableMetadata).length > 0 ||
+    dirtyRecordNames.size > 0;
 
   const isReadOnly = selection !== null && !selection.isCustomizable;
 
@@ -294,11 +319,13 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
       editOptionSetValueDescription,
       editOptionSetDisplayName,
       editTableMetadata,
+      editRecordName,
       getEditedValue,
       getOptionSetValueLabel,
       getOptionSetValueDescription,
       getOptionSetDisplayName,
       getTableMetadataValue,
+      getRecordName,
       saveAndPublish,
     }),
     [
@@ -319,11 +346,13 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
       editOptionSetValueDescription,
       editOptionSetDisplayName,
       editTableMetadata,
+      editRecordName,
       getEditedValue,
       getOptionSetValueLabel,
       getOptionSetValueDescription,
       getOptionSetDisplayName,
       getTableMetadataValue,
+      getRecordName,
       saveAndPublish,
     ],
   );

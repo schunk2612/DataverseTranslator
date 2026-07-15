@@ -15,6 +15,21 @@ export interface FormLabelTranslationItemDto {
   translatedLabel: string;
 }
 
+/**
+ * A translatable record name (a form or a view), identified by its record id. The `name` field of
+ * `systemform`/`savedquery` is localized per user language, so these are read/written via language
+ * impersonation (see formTranslationService), not the metadata label API.
+ */
+export interface NameTranslationItemDto {
+  /** The Dataverse entity set to update the record's name in (e.g. "systemforms", "savedqueries"). */
+  entitySet: string;
+  recordId: string;
+  /** Context shown in the first grid column (the form or view type). */
+  context: string;
+  defaultLabel: string;
+  translatedLabel: string;
+}
+
 /** A single translatable option (choice) value, with both its label and description. */
 export interface OptionSetValueTranslationItemDto {
   optionSetName: string | null;
@@ -63,6 +78,10 @@ export interface TranslationDiagnostics {
 export interface TranslationSetDto {
   entityLogicalName: string | null;
   columns: ColumnTranslationItemDto[];
+  /** View names (savedquery.name). */
+  viewNames: NameTranslationItemDto[];
+  /** Form names (systemform.name). */
+  formNames: NameTranslationItemDto[];
   /** Form tab labels (elementType "Tab"), grouped by form in the UI. */
   tabs: FormLabelTranslationItemDto[];
   sections: FormLabelTranslationItemDto[];
@@ -86,6 +105,13 @@ export interface ColumnTranslationSaveItem {
 export interface FormLabelSaveItem {
   formId: string;
   objectId: string;
+  text: string;
+}
+
+/** A changed record name (form or view) translation to be persisted via language impersonation. */
+export interface NameTranslationSaveItem {
+  entitySet: string;
+  recordId: string;
   text: string;
 }
 
@@ -114,6 +140,8 @@ export interface SaveTranslationsRequest {
   columns: ColumnTranslationSaveItem[];
   formLabels: FormLabelSaveItem[];
   optionSetValues: OptionSetValueSaveItem[];
+  /** Changed form/view names, written via language impersonation. */
+  recordNames: NameTranslationSaveItem[];
   /** Changed table-level metadata, or undefined if none of the metadata fields were edited. */
   tableMetadata?: TableMetadataSaveItem;
 }
@@ -126,14 +154,15 @@ export interface SaveTranslationsResultDto {
 }
 
 /**
- * The translation categories shown as tabs in the UI. `tabs`/`sections`/`formColumns` are the form-based
- * categories (grouped by form in the UI). `forms` (form names) and `views` (view names) are reserved for
- * a follow-up.
+ * The translation categories shown as tabs in the UI. `views`/`forms` translate the view/form *names*;
+ * `tabs`/`sections`/`formColumns` are the form-based label categories (grouped by form in the UI).
  */
 export type TranslationCategory =
   | "metadata"
   | "columns"
+  | "optionSetValues"
+  | "views"
+  | "forms"
   | "tabs"
   | "sections"
-  | "formColumns"
-  | "optionSetValues";
+  | "formColumns";

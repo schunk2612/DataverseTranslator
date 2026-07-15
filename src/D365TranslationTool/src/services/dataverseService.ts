@@ -20,7 +20,13 @@ import type {
 } from "../types/dataverseWebApi";
 import { createSingleLanguageLabel, getDefaultText, getText, setLocalizedLabel } from "./labelHelper";
 import { describeLanguage } from "./lcidLanguageNames";
-import { getUserUiLanguage, loadFormLabelBuckets, resetUserCache, saveFormLabels } from "./formTranslationService";
+import {
+  getUserUiLanguage,
+  loadImpersonatedTranslations,
+  resetUserCache,
+  saveFormLabels,
+  saveRecordNames,
+} from "./formTranslationService";
 
 /** English (1033) is used as a hard fallback when the organization's base language cannot be determined. */
 const FALLBACK_BASE_LCID = 1033;
@@ -187,20 +193,23 @@ export async function getTableTranslations(entityLogicalName: string, targetLcid
     }
   }
 
-  // Form labels require language impersonation (see formTranslationService) and therefore run separately.
-  const formBuckets = await loadFormLabelBuckets(entityLogicalName, baseLcid, targetLcid);
+  // Form/view names and form labels require language impersonation (see formTranslationService) and
+  // therefore run separately, in a single impersonation loop.
+  const impersonated = await loadImpersonatedTranslations(entityLogicalName, baseLcid, targetLcid);
 
   return {
     entityLogicalName,
     tableMetadata,
     columns,
-    tabs: formBuckets.tabs,
-    sections: formBuckets.sections,
-    formColumns: formBuckets.formColumns,
+    viewNames: impersonated.viewNames,
+    formNames: impersonated.formNames,
+    tabs: impersonated.tabs,
+    sections: impersonated.sections,
+    formColumns: impersonated.formColumns,
     optionSetValues,
     diagnostics: {
-      formsTranslatable: formBuckets.formsTranslatable,
-      formLabelsExtracted: formBuckets.formLabelsExtracted,
+      formsTranslatable: impersonated.formsTranslatable,
+      formLabelsExtracted: impersonated.formLabelsExtracted,
     },
   };
 }
@@ -228,6 +237,8 @@ export async function getGlobalOptionSetTranslations(
   return {
     entityLogicalName: null,
     columns: [],
+    viewNames: [],
+    formNames: [],
     tabs: [],
     sections: [],
     formColumns: [],
@@ -276,9 +287,10 @@ export async function saveTableTranslations(
 
   await runCollectingErrors(errors, request.optionSetValues, (item) => updateOptionValue(item, request.lcid));
 
-  // Form labels are written via language impersonation (see formTranslationService).
+  // Form labels and form/view names are written via language impersonation (see formTranslationService).
   const baseLcid = await getBaseLanguageCode();
   await saveFormLabels(request.formLabels, request.lcid, baseLcid, (message) => errors.push(message));
+  await saveRecordNames(request.recordNames, request.lcid, (message) => errors.push(message));
 
   if (errors.length === 0) {
     await window.dataverseAPI.publishCustomizations(entityLogicalName);

@@ -7,7 +7,7 @@ alone, so it is kept here for anyone continuing or contributing to the project.
 ## What this is
 
 A tool for the **Power Platform ToolBox (PPTB)** that translates Dynamics 365 CE / Dataverse
-metadata: table & column display names, form tab/section/field labels, and choice (option set) values
+metadata: table & column display names, form/view names, form tab/section/field labels, and choice (option set) values
 (label + description) and option-set display names.
 
 - **Stack:** React 18 + TypeScript + Vite. UI: Fluent UI React v9.
@@ -63,22 +63,26 @@ Key files:
   - Local option sets: 4 bulk queries, one per attribute cast
     `EntityDefinitions(LogicalName='x')/Attributes/Microsoft.Dynamics.CRM.{Picklist|MultiSelectPicklist|State|Status}AttributeMetadata?$select=LogicalName&$expand=OptionSet`.
     Each option carries `Label` and `Description`.
-  - Forms: via `formTranslationService.loadFormLabelBuckets` (impersonation, below).
+  - Form/view names + form labels: via `formTranslationService.loadImpersonatedTranslations` (impersonation, below).
 - **Global option set** (`getGlobalOptionSetTranslations`): `queryData("GlobalOptionSetDefinitions(Name='x')")`
   → display name (header, read-only shown) + options (value, label base/target, description base/target).
   NOTE: single-record OData paths return the object directly (not `{value:[]}`) — cast accordingly.
 
-### Form label load — language impersonation (the important part)
+### Impersonation load — form/view names + form labels (the important part)
 
-`formTranslationService.loadFormLabelBuckets(entity, baseLcid, targetLcid)`:
+`formTranslationService.loadImpersonatedTranslations(entity, baseLcid, targetLcid)`:
 1. Read current user's language settings.
-2. For each of [baseLcid, targetLcid]: **switch the connected user's language**, wait ~2s, re-read the
-   forms' formxml, extract labels (they come back in that language), merge by `formId:objectId`.
+2. For each of [baseLcid, targetLcid]: **switch the connected user's language**, wait ~2s, then in that one
+   pass read: the forms' formxml (extract tab/section/cell labels, merge by `formId:objectId`), each form's
+   `systemform.name`, and each view's `savedquery.name` (both localized to the impersonated language).
 3. **Restore** the original user language.
-Tabs → "Tabs", sections → "Sections", cells with a label override → "Form fields". These three
-categories are **grouped by form** in the UI (`FormLabelGroups`, keyed by `formId`), since a table can have
-several forms. (The bucket is `TranslationSetDto.tabs`; `forms`/`views` names are reserved for a follow-up
-that will translate form and view *names*.)
+Everything impersonation-only is read in this single loop, so adding the names costs no extra language
+switches. Buckets:
+- **Views** / **Forms** tabs → view/form *names* (`NameTranslationItemDto`, `NameTranslationGrid`; first
+  column shows the view/form type).
+- Tabs → "Tabs", sections → "Sections", cells with a label override → "Form fields"; these three are
+  **grouped by form** in the UI (`FormLabelGroups`, keyed by `formId`), since a table can have several forms.
+
 This is the XrmToolBox **Easy Translator** technique
 ([MscrmTools/MsCrmTools.Translator], `AppCode/FormTranslation.cs`). It is slower and temporarily changes
 the connected user's UI language — the loading spinner warns about this.
@@ -110,6 +114,11 @@ publish only if there were no errors.
   each affected form's formxml, `applyLabel(formxml, objectId, targetLcid, text)` on changed elements,
   `update("systemform", formId, {formxml})`, restore language. (Impersonating base keeps unchanged
   elements' base labels; only changed elements gain a target-language override.)
+- **Form/view names:** `formTranslationService.saveRecordNames` — `systemform.name`/`savedquery.name` are
+  localized per user language, so impersonate the **target** language once, `update(entitySet, recordId,
+  {name})` for each changed record, restore. Writing under the target language sets only that language's
+  name variant and keeps the base name. Update targets: forms → `"systemform"` (proven), views →
+  `"savedqueries"` (the real set name — the PPTB pluralizer can't be trusted for `savedquery`).
 - **Publish:** `publishCustomizations(entityLogicalName)` for tables; for option sets a `PublishXml`
   action `<importexportxml><optionsets><optionset>{name}</optionset></optionsets></importexportxml>`.
 

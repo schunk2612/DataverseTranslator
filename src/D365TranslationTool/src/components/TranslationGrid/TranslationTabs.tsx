@@ -15,6 +15,7 @@ import { useTranslation } from "../../context/TranslationContext";
 import type { ColumnTranslationItemDto, TranslationCategory } from "../../types/translation";
 import { columnKey } from "../../types/translationKeys";
 import { FormLabelGroups } from "./FormLabelGroups";
+import { NameTranslationGrid } from "./NameTranslationGrid";
 import { OptionSetValueGrid } from "./OptionSetValueGrid";
 import { TableMetadataPanel } from "./TableMetadataPanel";
 import { TranslationDataGrid, type TranslationGridRow } from "./TranslationDataGrid";
@@ -23,6 +24,8 @@ const CATEGORY_LABELS: Record<TranslationCategory, string> = {
   metadata: "Meta Data",
   columns: "Columns",
   optionSetValues: "Options",
+  views: "Views",
+  forms: "Forms",
   tabs: "Tabs",
   sections: "Sections",
   formColumns: "Form fields",
@@ -83,7 +86,7 @@ export function TranslationTabs() {
 
   const visibleCategories: TranslationCategory[] =
     selection.kind === "table"
-      ? ["metadata", "columns", "optionSetValues", "tabs", "sections", "formColumns"]
+      ? ["metadata", "columns", "optionSetValues", "views", "forms", "tabs", "sections", "formColumns"]
       : ["optionSetValues"];
 
   // Keep the selected tab valid: a global option set only exposes "Options", so fall back to the
@@ -158,6 +161,20 @@ export function TranslationTabs() {
             onEdit={editColumn}
             emptyMessage="No columns found."
             readOnly={isReadOnly}
+          />
+        )}
+        {activeCategory === "views" && (
+          <NameTranslationGrid
+            items={translationSet.viewNames}
+            contextHeader="View type"
+            emptyMessage="No views found."
+          />
+        )}
+        {activeCategory === "forms" && (
+          <NameTranslationGrid
+            items={translationSet.formNames}
+            contextHeader="Form type"
+            emptyMessage="No forms found."
           />
         )}
         {activeCategory === "tabs" && (
