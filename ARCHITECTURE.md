@@ -62,7 +62,10 @@ Key files:
     filter out `AttributeOf` (child attrs). base = `getDefaultText`, target = `getText`.
   - Local option sets: 4 bulk queries, one per attribute cast
     `EntityDefinitions(LogicalName='x')/Attributes/Microsoft.Dynamics.CRM.{Picklist|MultiSelectPicklist|State|Status}AttributeMetadata?$select=LogicalName&$expand=OptionSet`.
-    Each option carries `Label` and `Description`.
+    Each option carries `Label` and `Description`; the expanded `OptionSet` also carries `Name` + `DisplayName`.
+    In the "Options" tab these are **grouped by option set** (`OptionSetValueGroups`, collapsible), headed by
+    the set's display name in the selected language + technical `Name` in parentheses. The display name
+    falls back to the owning column's display name (local sets often have no `DisplayName` of their own).
   - Form/view names + form labels: via `formTranslationService.loadImpersonatedTranslations` (impersonation, below).
 - **Global option set** (`getGlobalOptionSetTranslations`): `queryData("GlobalOptionSetDefinitions(Name='x')")`
   → display name (header, read-only shown) + options (value, label base/target, description base/target).

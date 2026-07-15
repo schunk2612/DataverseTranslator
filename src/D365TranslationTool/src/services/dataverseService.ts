@@ -174,11 +174,23 @@ export async function getTableTranslations(entityLogicalName: string, targetLcid
     translatedLabel: getText(a.DisplayName, targetLcid),
   }));
 
+  // Fallback source for an option set's display name: the owning column's display name (local option sets
+  // often carry no DisplayName of their own).
+  const attributeLabelByName = new Map(attributes.map((a) => [a.LogicalName, a.DisplayName]));
+
   const optionSetValues: OptionSetValueTranslationItemDto[] = [];
   for (const [attributeLogicalName, optionSet] of localOptionSetsByAttribute) {
     if (optionSet.IsGlobal) {
       continue;
     }
+    const technicalName = optionSet.Name || attributeLogicalName;
+    const attributeLabel = attributeLabelByName.get(attributeLogicalName);
+    const displayLabel =
+      getText(optionSet.DisplayName, targetLcid) ||
+      getText(attributeLabel, targetLcid) ||
+      getDefaultText(optionSet.DisplayName, baseLcid) ||
+      getDefaultText(attributeLabel, baseLcid) ||
+      technicalName;
     for (const option of optionSet.Options) {
       optionSetValues.push({
         optionSetName: null,
@@ -189,6 +201,8 @@ export async function getTableTranslations(entityLogicalName: string, targetLcid
         translatedLabel: getText(option.Label, targetLcid),
         defaultDescription: getDefaultText(option.Description, baseLcid),
         translatedDescription: getText(option.Description, targetLcid),
+        optionSetDisplayLabel: displayLabel,
+        optionSetTechnicalName: technicalName,
       });
     }
   }
@@ -223,6 +237,9 @@ export async function getGlobalOptionSetTranslations(
   const result = await window.dataverseAPI.queryData(`GlobalOptionSetDefinitions(Name='${optionSetName}')`);
   const optionSet = result as unknown as GlobalOptionSetDefinition;
 
+  const displayLabel =
+    getText(optionSet.DisplayName, targetLcid) || getDefaultText(optionSet.DisplayName, baseLcid) || optionSetName;
+
   const optionSetValues: OptionSetValueTranslationItemDto[] = (optionSet.Options ?? []).map((option) => ({
     optionSetName,
     entityLogicalName: null,
@@ -232,6 +249,8 @@ export async function getGlobalOptionSetTranslations(
     translatedLabel: getText(option.Label, targetLcid),
     defaultDescription: getDefaultText(option.Description, baseLcid),
     translatedDescription: getText(option.Description, targetLcid),
+    optionSetDisplayLabel: displayLabel,
+    optionSetTechnicalName: optionSetName,
   }));
 
   return {

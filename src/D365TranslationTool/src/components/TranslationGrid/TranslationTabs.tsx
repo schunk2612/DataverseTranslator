@@ -17,6 +17,7 @@ import { columnKey } from "../../types/translationKeys";
 import { FormLabelGroups } from "./FormLabelGroups";
 import { NameTranslationGrid } from "./NameTranslationGrid";
 import { OptionSetValueGrid } from "./OptionSetValueGrid";
+import { OptionSetValueGroups } from "./OptionSetValueGroups";
 import { TableMetadataPanel } from "./TableMetadataPanel";
 import { TranslationDataGrid, type TranslationGridRow } from "./TranslationDataGrid";
 
@@ -186,7 +187,12 @@ export function TranslationTabs() {
         {activeCategory === "formColumns" && (
           <FormLabelGroups items={translationSet.formColumns} emptyMessage="No form fields found." />
         )}
-        {activeCategory === "optionSetValues" && <OptionSetValueGrid items={translationSet.optionSetValues} />}
+        {activeCategory === "optionSetValues" &&
+          (selection.kind === "table" ? (
+            <OptionSetValueGroups items={translationSet.optionSetValues} />
+          ) : (
+            <OptionSetValueGrid items={translationSet.optionSetValues} />
+          ))}
       </div>
     </div>
   );
