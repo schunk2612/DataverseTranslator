@@ -1,7 +1,6 @@
 import {
   Input,
   Spinner,
-  Switch,
   Tree,
   TreeItem,
   TreeItemLayout,
@@ -79,6 +78,41 @@ const useStyles = makeStyles({
     fontSize: tokens.fontSizeBase200,
     color: tokens.colorNeutralForeground3,
   },
+  // Segmented "All / Editable" filter shown next to a group heading (pill with two options).
+  segment: {
+    display: "inline-flex",
+    marginLeft: tokens.spacingHorizontalXS,
+    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke1}`,
+    borderRadius: tokens.borderRadiusCircular,
+    overflow: "hidden",
+    flexShrink: 0,
+  },
+  segmentButton: {
+    border: "none",
+    backgroundColor: "transparent",
+    padding: `${tokens.spacingVerticalXXS} ${tokens.spacingHorizontalSNudge}`,
+    cursor: "pointer",
+    color: tokens.colorNeutralForeground3,
+    fontFamily: tokens.fontFamilyBase,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    ":hover": {
+      backgroundColor: tokens.colorNeutralBackground1Hover,
+      color: tokens.colorNeutralForeground2,
+    },
+    ":focus-visible": {
+      outline: `${tokens.strokeWidthThick} solid ${tokens.colorStrokeFocus2}`,
+      outlineOffset: `calc(-1 * ${tokens.strokeWidthThick})`,
+    },
+  },
+  segmentButtonOn: {
+    backgroundColor: tokens.colorBrandBackground,
+    color: tokens.colorNeutralForegroundOnBrand,
+    ":hover": {
+      backgroundColor: tokens.colorBrandBackgroundHover,
+      color: tokens.colorNeutralForegroundOnBrand,
+    },
+  },
 });
 
 /**
@@ -99,13 +133,34 @@ function ItemLabel({ displayName, technicalName, locked }: { displayName: string
 }
 
 /**
- * Renders the "Only Editable" / "All" toggle shown next to a group heading. Clicks are stopped from
- * bubbling so toggling does not also expand/collapse the tree branch.
+ * Segmented "All / Editable" filter shown next to a group heading. Clicks are stopped from bubbling so
+ * toggling does not also expand/collapse the tree branch.
  */
-function filterSwitch(checked: boolean, onChange: (checked: boolean) => void) {
+function EditableFilter({ onlyEditable, onChange }: { onlyEditable: boolean; onChange: (onlyEditable: boolean) => void }) {
+  const styles = useStyles();
   return (
-    <span onClick={(e) => e.stopPropagation()}>
-      <Switch checked={checked} label={checked ? "Editable" : "All"} onChange={(_, data) => onChange(data.checked)} />
+    <span
+      className={styles.segment}
+      role="group"
+      aria-label="Filter by editability"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <button
+        type="button"
+        className={mergeClasses(styles.segmentButton, !onlyEditable && styles.segmentButtonOn)}
+        aria-pressed={!onlyEditable}
+        onClick={() => onChange(false)}
+      >
+        All
+      </button>
+      <button
+        type="button"
+        className={mergeClasses(styles.segmentButton, onlyEditable && styles.segmentButtonOn)}
+        aria-pressed={onlyEditable}
+        onClick={() => onChange(true)}
+      >
+        Editable
+      </button>
     </span>
   );
 }
@@ -204,7 +259,7 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
       <div className={styles.scroll}>
         <Tree aria-label="Dataverse Explorer" openItems={openItems} onOpenChange={handleOpenChange}>
           <TreeItem itemType="branch" value="optionsets">
-            <TreeItemLayout aside={filterSwitch(onlyEditableOptionSets, setOnlyEditableOptionSets)}>
+            <TreeItemLayout aside={<EditableFilter onlyEditable={onlyEditableOptionSets} onChange={setOnlyEditableOptionSets} />}>
               Global Options ({filteredOptionSets.length})
             </TreeItemLayout>
             <Tree>
@@ -231,7 +286,7 @@ export function ExplorerTree({ connectionId }: ExplorerTreeProps) {
           </TreeItem>
 
           <TreeItem itemType="branch" value="tables">
-            <TreeItemLayout aside={filterSwitch(onlyEditableTables, setOnlyEditableTables)}>
+            <TreeItemLayout aside={<EditableFilter onlyEditable={onlyEditableTables} onChange={setOnlyEditableTables} />}>
               Tables ({filteredTables.length})
             </TreeItemLayout>
             <Tree>
