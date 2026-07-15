@@ -117,8 +117,9 @@ publish only if there were no errors.
 - **Form/view names:** `formTranslationService.saveRecordNames` — `systemform.name`/`savedquery.name` are
   localized per user language, so impersonate the **target** language once, `update(entitySet, recordId,
   {name})` for each changed record, restore. Writing under the target language sets only that language's
-  name variant and keeps the base name. Update targets: forms → `"systemform"` (proven), views →
-  `"savedqueries"` (the real set name — the PPTB pluralizer can't be trusted for `savedquery`).
+  name variant and keeps the base name. `entitySet` here is the **logical** name (`"systemform"`,
+  `"savedquery"`): PPTB's `update` pluralizes it (`→ systemforms` / `savedqueries`). Passing the already-
+  plural set name double-pluralizes (`savedqueries → savedquerieses`, HTTP 404).
 - **Publish:** `publishCustomizations(entityLogicalName)` for tables; for option sets a `PublishXml`
   action `<importexportxml><optionsets><optionset>{name}</optionset></optionsets></importexportxml>`.
 

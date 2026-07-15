@@ -31,13 +31,13 @@ const USER_SETTINGS_ENTITY_SET = "usersettingscollection";
 /** Dataverse form types containing user-facing translatable labels: Main (2), Quick View (6), Quick Create (7). */
 const TRANSLATABLE_FORM_TYPES = new Set([2, 6, 7]);
 
-/** Update target for form names. `systemform` (logical) is the proven working target for form updates. */
-const FORM_UPDATE_ENTITY = "systemform";
 /**
- * Update target for view names. The real entity set name is used because PPTB's pluralizer cannot be
- * trusted for `savedquery` (see the `usersettings` gotcha).
+ * Update targets for form/view names. PPTB's `update` pluralizes the given LOGICAL name to the entity set
+ * name, so pass the singular logical name: `systemform` → `systemforms`, `savedquery` → `savedqueries`.
+ * (Passing the already-plural set name double-pluralizes it, e.g. `savedqueries` → `savedquerieses`.)
  */
-const VIEW_UPDATE_ENTITY = "savedqueries";
+const FORM_UPDATE_ENTITY = "systemform";
+const VIEW_UPDATE_ENTITY = "savedquery";
 
 /** Human-readable labels for the form types, shown as the first grid column. */
 const FORM_TYPE_LABELS: Record<number, string> = { 2: "Main", 6: "Quick View", 7: "Quick Create" };

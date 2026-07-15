@@ -21,7 +21,7 @@ export interface FormLabelTranslationItemDto {
  * impersonation (see formTranslationService), not the metadata label API.
  */
 export interface NameTranslationItemDto {
-  /** The Dataverse entity set to update the record's name in (e.g. "systemforms", "savedqueries"). */
+  /** The Dataverse logical entity name to update the record's name in (e.g. "systemform", "savedquery"). */
   entitySet: string;
   recordId: string;
   /** Context shown in the first grid column (the form or view type). */
