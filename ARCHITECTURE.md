@@ -133,9 +133,10 @@ publish only if there were no errors.
 - Tables and option sets carry `isCustomizable` (from `IsCustomizable.Value`). It flows into the
   `TranslationSelection`. `isReadOnly = selection !== null && !selection.isCustomizable`.
 - When read-only: all inputs `readOnly`, Save&Publish disabled, a warning MessageBar is shown.
-- Left nav: "Editable/All" toggle per group (in the heading `aside` slot); under "All", non-customizable
-  items are shown with muted text + a small lock icon (`LockClosedRegular`), via Fluent tokens so they read
-  in both light and dark. Search matches display + technical name.
+- Left nav: segmented "All / Editable" filter per group (`EditableFilter`, a two-option pill in the heading
+  `aside` slot); under "All", non-customizable items are shown with muted text + a small lock icon
+  (`LockClosedRegular`), via Fluent tokens so they read in both light and dark. Search matches display +
+  technical name.
 
 ## Key gotchas / decisions (hard-won)
 
