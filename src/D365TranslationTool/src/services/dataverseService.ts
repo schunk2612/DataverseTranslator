@@ -194,7 +194,7 @@ export async function getTableTranslations(entityLogicalName: string, targetLcid
     entityLogicalName,
     tableMetadata,
     columns,
-    forms: formBuckets.forms,
+    tabs: formBuckets.tabs,
     sections: formBuckets.sections,
     formColumns: formBuckets.formColumns,
     optionSetValues,
@@ -228,7 +228,7 @@ export async function getGlobalOptionSetTranslations(
   return {
     entityLogicalName: null,
     columns: [],
-    forms: [],
+    tabs: [],
     sections: [],
     formColumns: [],
     optionSetValues,

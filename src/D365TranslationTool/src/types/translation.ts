@@ -63,7 +63,8 @@ export interface TranslationDiagnostics {
 export interface TranslationSetDto {
   entityLogicalName: string | null;
   columns: ColumnTranslationItemDto[];
-  forms: FormLabelTranslationItemDto[];
+  /** Form tab labels (elementType "Tab"), grouped by form in the UI. */
+  tabs: FormLabelTranslationItemDto[];
   sections: FormLabelTranslationItemDto[];
   formColumns: FormLabelTranslationItemDto[];
   optionSetValues: OptionSetValueTranslationItemDto[];
@@ -124,11 +125,15 @@ export interface SaveTranslationsResultDto {
   errors: string[];
 }
 
-/** The translation categories shown as tabs in the UI. */
+/**
+ * The translation categories shown as tabs in the UI. `tabs`/`sections`/`formColumns` are the form-based
+ * categories (grouped by form in the UI). `forms` (form names) and `views` (view names) are reserved for
+ * a follow-up.
+ */
 export type TranslationCategory =
   | "metadata"
   | "columns"
-  | "forms"
+  | "tabs"
   | "sections"
   | "formColumns"
   | "optionSetValues";

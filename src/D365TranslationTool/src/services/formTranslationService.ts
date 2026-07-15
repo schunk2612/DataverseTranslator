@@ -47,7 +47,8 @@ export async function getUserUiLanguage(): Promise<number> {
 
 /** The three form label buckets plus diagnostic counters. */
 export interface FormLabelBuckets {
-  forms: FormLabelTranslationItemDto[];
+  /** Form tab labels (elementType "Tab"). */
+  tabs: FormLabelTranslationItemDto[];
   sections: FormLabelTranslationItemDto[];
   formColumns: FormLabelTranslationItemDto[];
   formsTranslatable: number;
@@ -103,7 +104,7 @@ export async function loadFormLabelBuckets(
   }
 
   const buckets: FormLabelBuckets = {
-    forms: [],
+    tabs: [],
     sections: [],
     formColumns: [],
     formsTranslatable,
@@ -121,7 +122,7 @@ export async function loadFormLabelBuckets(
     };
 
     if (entry.elementType === "Tab") {
-      buckets.forms.push(item);
+      buckets.tabs.push(item);
     } else if (entry.elementType === "Section") {
       buckets.sections.push(item);
     } else {
