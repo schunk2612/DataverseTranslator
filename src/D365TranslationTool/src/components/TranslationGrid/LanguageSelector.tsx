@@ -1,6 +1,6 @@
 import { Dropdown, Option } from "@fluentui/react-components";
 import { useEffect, useState } from "react";
-import { getLanguages } from "../../services/dataverseService";
+import { getLanguages, getUserUiLanguageCode } from "../../services/dataverseService";
 import { useTranslation } from "../../context/TranslationContext";
 import type { LanguageDto } from "../../types/metadata";
 
@@ -9,10 +9,15 @@ interface LanguageSelectorProps {
   connectionId: string | null;
 }
 
+/** The dropdown text for a language, marking the organization's base language. */
+function languageLabel(language: LanguageDto): string {
+  return language.isDefault ? `${language.displayName} (base language)` : language.displayName;
+}
+
 /**
- * Dropdown allowing the user to pick the target language for translation. Only languages installed in
- * the connected organization are offered; the organization's base language is excluded since it cannot
- * be a translation target.
+ * Dropdown allowing the user to pick the language to translate into. Every language installed in the
+ * connected organization is offered, including the organization's base language (editing it changes the
+ * base-language labels directly).
  */
 export function LanguageSelector({ connectionId }: LanguageSelectorProps) {
   const { lcid, setLcid } = useTranslation();
@@ -24,12 +29,14 @@ export function LanguageSelector({ connectionId }: LanguageSelectorProps) {
       return;
     }
 
-    getLanguages()
-      .then((result) => {
+    Promise.all([getLanguages(), getUserUiLanguageCode()])
+      .then(([result, uiLcid]) => {
         setLanguages(result);
-        const firstTarget = result.find((l) => !l.isDefault);
-        if (firstTarget) {
-          setLcid(firstTarget.lcid);
+        // Default to the user's Dynamics UI language (now always selectable, including the base
+        // language); fall back to the first language if the UI language is not installed.
+        const preferred = result.find((l) => l.lcid === uiLcid) ?? result[0];
+        if (preferred) {
+          setLcid(preferred.lcid);
         }
       })
       .catch((err: unknown) => {
@@ -38,8 +45,7 @@ export function LanguageSelector({ connectionId }: LanguageSelectorProps) {
     // setLcid is stable (useCallback in context), safe to omit from deps to only re-run on connection change.
   }, [connectionId]);
 
-  const targetLanguages = languages.filter((l) => !l.isDefault);
-  const selected = targetLanguages.find((l) => l.lcid === lcid);
+  const selected = languages.find((l) => l.lcid === lcid);
 
   if (error) {
     return <span style={{ color: "var(--colorPaletteRedForeground1)" }}>{error}</span>;
@@ -47,8 +53,8 @@ export function LanguageSelector({ connectionId }: LanguageSelectorProps) {
 
   return (
     <Dropdown
-      placeholder="Select target language"
-      value={selected?.displayName ?? ""}
+      placeholder="Select language"
+      value={selected ? languageLabel(selected) : ""}
       selectedOptions={selected ? [String(selected.lcid)] : []}
       onOptionSelect={(_, data) => {
         if (data.optionValue) {
@@ -56,9 +62,9 @@ export function LanguageSelector({ connectionId }: LanguageSelectorProps) {
         }
       }}
     >
-      {targetLanguages.map((language) => (
-        <Option key={language.lcid} value={String(language.lcid)}>
-          {language.displayName}
+      {languages.map((language) => (
+        <Option key={language.lcid} value={String(language.lcid)} text={languageLabel(language)}>
+          {languageLabel(language)}
         </Option>
       ))}
     </Dropdown>
