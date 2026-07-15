@@ -75,7 +75,10 @@ Key files:
 2. For each of [baseLcid, targetLcid]: **switch the connected user's language**, wait ~2s, re-read the
    forms' formxml, extract labels (they come back in that language), merge by `formId:objectId`.
 3. **Restore** the original user language.
-Tabs → "Forms", sections → "Sections", cells with a label override → "Form fields".
+Tabs → "Tabs", sections → "Sections", cells with a label override → "Form fields". These three
+categories are **grouped by form** in the UI (`FormLabelGroups`, keyed by `formId`), since a table can have
+several forms. (The bucket is `TranslationSetDto.tabs`; `forms`/`views` names are reserved for a follow-up
+that will translate form and view *names*.)
 This is the XrmToolBox **Easy Translator** technique
 ([MscrmTools/MsCrmTools.Translator], `AppCode/FormTranslation.cs`). It is slower and temporarily changes
 the connected user's UI language — the loading spinner warns about this.
