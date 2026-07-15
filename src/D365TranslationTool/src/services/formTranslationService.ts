@@ -39,6 +39,12 @@ export function resetUserCache(): void {
   cachedUserId = null;
 }
 
+/** Returns the connected user's configured UI language LCID in Dynamics (e.g. 1033 for English). */
+export async function getUserUiLanguage(): Promise<number> {
+  const settings = await getUserLanguageSettings();
+  return settings.uiLanguageId;
+}
+
 /** The three form label buckets plus diagnostic counters. */
 export interface FormLabelBuckets {
   forms: FormLabelTranslationItemDto[];

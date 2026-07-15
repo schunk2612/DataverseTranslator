@@ -20,20 +20,31 @@ import type {
 } from "../types/dataverseWebApi";
 import { createSingleLanguageLabel, getDefaultText, getText } from "./labelHelper";
 import { describeLanguage } from "./lcidLanguageNames";
-import { loadFormLabelBuckets, resetUserCache, saveFormLabels } from "./formTranslationService";
+import { getUserUiLanguage, loadFormLabelBuckets, resetUserCache, saveFormLabels } from "./formTranslationService";
 
 /** English (1033) is used as a hard fallback when the organization's base language cannot be determined. */
 const FALLBACK_BASE_LCID = 1033;
 
 let baseLcidCache: number | null = null;
+let uiLcidCache: number | null = null;
 
 /**
- * Clears cached organization-level metadata (currently the base language). Must be called whenever
- * the active PPTB connection changes, since the cache is only valid per organization.
+ * Clears cached organization- and user-level metadata (base language, user UI language). Must be called
+ * whenever the active PPTB connection changes, since the cache is only valid per organization/user.
  */
 export function resetMetadataCache(): void {
   baseLcidCache = null;
+  uiLcidCache = null;
   resetUserCache();
+}
+
+/** Returns the connected user's UI language LCID in Dynamics (cached per connection). */
+export async function getUserUiLanguageCode(): Promise<number> {
+  if (uiLcidCache !== null) {
+    return uiLcidCache;
+  }
+  uiLcidCache = await getUserUiLanguage();
+  return uiLcidCache;
 }
 
 /** Returns the organization's base (default) language LCID (cached per connection). */
@@ -61,9 +72,23 @@ export async function getLanguages(): Promise<LanguageDto[]> {
     .sort((a, b) => a.displayName.localeCompare(b.displayName, "en"));
 }
 
+/**
+ * Returns the display text of a metadata label preferring the connected user's UI language, falling back
+ * to the organization's base language (and finally `fallback`) when that language has no localized label.
+ * Metadata labels carry all installed languages at once, so no language switch is needed.
+ */
+function displayLabel(
+  label: DataverseAPI.Label | null | undefined,
+  uiLcid: number,
+  baseLcid: number,
+  fallback: string,
+): string {
+  return getText(label, uiLcid) || getDefaultText(label, baseLcid) || fallback;
+}
+
 /** Returns all tables (with their customizable flag), sorted by display name. */
 export async function getTables(): Promise<TableListItemDto[]> {
-  const baseLcid = await getBaseLanguageCode();
+  const [baseLcid, uiLcid] = await Promise.all([getBaseLanguageCode(), getUserUiLanguageCode()]);
   const result = await window.dataverseAPI.getAllEntitiesMetadata([
     "LogicalName",
     "DisplayName",
@@ -76,7 +101,7 @@ export async function getTables(): Promise<TableListItemDto[]> {
   return rows
     .map((e) => ({
       logicalName: e.LogicalName,
-      displayName: getDefaultText(e.DisplayName, baseLcid) || e.LogicalName,
+      displayName: displayLabel(e.DisplayName, uiLcid, baseLcid, e.LogicalName),
       isCustomEntity: e.IsCustomEntity,
       isCustomizable: e.IsCustomizable?.Value ?? false,
     }))
@@ -85,7 +110,7 @@ export async function getTables(): Promise<TableListItemDto[]> {
 
 /** Returns all global option sets, sorted by display name. */
 export async function getGlobalOptionSets(): Promise<OptionSetListItemDto[]> {
-  const baseLcid = await getBaseLanguageCode();
+  const [baseLcid, uiLcid] = await Promise.all([getBaseLanguageCode(), getUserUiLanguageCode()]);
   const result = await window.dataverseAPI.queryData(
     "GlobalOptionSetDefinitions?$select=Name,DisplayName,IsCustomizable",
   );
@@ -94,7 +119,7 @@ export async function getGlobalOptionSets(): Promise<OptionSetListItemDto[]> {
   return rows
     .map((o) => ({
       name: o.Name,
-      displayName: getDefaultText(o.DisplayName, baseLcid) || o.Name,
+      displayName: displayLabel(o.DisplayName, uiLcid, baseLcid, o.Name),
       isCustomizable: o.IsCustomizable?.Value ?? false,
     }))
     .sort((a, b) => a.displayName.localeCompare(b.displayName, "en"));

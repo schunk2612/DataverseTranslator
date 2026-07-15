@@ -43,9 +43,14 @@ Key files:
 - **Languages:** `execute({operationName:"RetrieveAvailableLanguages", operationType:"function"})` →
   `LocaleIds`. Base language from `queryData("organizations?$select=languagecode")`. The base language is
   excluded as a translation target. (`getLanguages` / `getBaseLanguageCode`, base LCID cached per connection.)
+- **Default target language:** the `LanguageSelector` defaults to the connected user's Dynamics UI language
+  (`getUserUiLanguageCode` → user's `uilanguageid`, cached per connection) when it is an available target;
+  otherwise it falls back to the first target (the UI language may be the base language).
 - **Tables:** `getAllEntitiesMetadata(["LogicalName","DisplayName","IsCustomEntity","IsCustomizable"])`.
   Returns ALL tables now; the "Editable/All" toggle filters `isCustomizable` client-side (default editable).
+  Tree display names use the user's UI language (`displayLabel` → UI language, else base, else logical name).
 - **Global option sets:** `queryData("GlobalOptionSetDefinitions?$select=Name,DisplayName,IsCustomizable")`.
+  Tree display names likewise resolved via `displayLabel` (UI language first).
 - **Table translation set** (`getTableTranslations`):
   - Table metadata: `getEntityMetadata(entity, true, ["LogicalName","DisplayName","DisplayCollectionName","Description"])`
     → `DisplayName` (display name), `DisplayCollectionName` (plural name) and `Description`, each base + target.

@@ -1,6 +1,6 @@
 import { Dropdown, Option } from "@fluentui/react-components";
 import { useEffect, useState } from "react";
-import { getLanguages } from "../../services/dataverseService";
+import { getLanguages, getUserUiLanguageCode } from "../../services/dataverseService";
 import { useTranslation } from "../../context/TranslationContext";
 import type { LanguageDto } from "../../types/metadata";
 
@@ -24,12 +24,15 @@ export function LanguageSelector({ connectionId }: LanguageSelectorProps) {
       return;
     }
 
-    getLanguages()
-      .then((result) => {
+    Promise.all([getLanguages(), getUserUiLanguageCode()])
+      .then(([result, uiLcid]) => {
         setLanguages(result);
-        const firstTarget = result.find((l) => !l.isDefault);
-        if (firstTarget) {
-          setLcid(firstTarget.lcid);
+        const targets = result.filter((l) => !l.isDefault);
+        // Default to the user's Dynamics UI language when it is an available translation target,
+        // otherwise fall back to the first target (the UI language may be the base language).
+        const preferred = targets.find((l) => l.lcid === uiLcid) ?? targets[0];
+        if (preferred) {
+          setLcid(preferred.lcid);
         }
       })
       .catch((err: unknown) => {
