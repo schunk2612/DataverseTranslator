@@ -134,7 +134,8 @@ publish only if there were no errors.
   `TranslationSelection`. `isReadOnly = selection !== null && !selection.isCustomizable`.
 - When read-only: all inputs `readOnly`, Save&Publish disabled, a warning MessageBar is shown.
 - Left nav: "Editable/All" toggle per group (in the heading `aside` slot); under "All", non-customizable
-  items are tinted reddish `#FFCDC4` (fg `#3B0D05`, muted `#8A3B2E`). Search matches display + technical name.
+  items are shown with muted text + a small lock icon (`LockClosedRegular`), via Fluent tokens so they read
+  in both light and dark. Search matches display + technical name.
 
 ## Key gotchas / decisions (hard-won)
 
@@ -152,6 +153,13 @@ publish only if there were no errors.
   client-side.
 - **Metadata gives all languages; forms give one.** This asymmetry is the core reason for the hybrid design.
 - **Empty target cell is normal** for not-yet-translated items (esp. custom form labels).
+- **Theme:** `App.tsx` picks `webLightTheme`/`webDarkTheme` from `useThemeMode`, which reads the PPTB host
+  theme (`toolboxAPI.utils.getCurrentTheme`, feature-detected so `minAPI` stays put; re-read on window
+  `focus` since PPTB emits no theme-change event) and falls back to `matchMedia`. Style with Griffel
+  (`makeStyles`/`tokens`) — never hardcode colors; they must read in both themes. Toasts use a single
+  `Toaster` mounted at the app root inside the FluentProvider so the portal stays inside the iframe.
+- **UI counts/progress/filters are read-only** derivations from the loaded `translationSet` and the dirty
+  maps (`translationCounts`, `dirtyCount`, the grid `FilterBar`). They must never trigger network calls.
 
 ## Contributing / workflow
 
@@ -164,5 +172,6 @@ publish only if there were no errors.
 
 - Form load/save latency (~2s per language switch). Could reduce delay or parallelize reads per language.
 - Async progress indicator during save (language switch + publish can take a few seconds).
-- Bundle >500 kB warning — could code-split.
-- Consider persisting the "Editable/All" toggle and remembered target language.
+- Bundle >500 kB warning (~674 kB after the UI redesign added dark theme, toasts, progress/badges/filters).
+  IIFE build with `inlineDynamicImports` prevents route splitting; revisit if size becomes a problem.
+- Consider persisting the "Editable/All" toggle, the remembered target language and the grid filter mode.

@@ -1,5 +1,6 @@
 import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, Text } from "@fluentui/react-components";
 import type { OptionSetValueTranslationItemDto } from "../../types/translation";
+import { EmptyState } from "./EmptyState";
 import { OptionSetValueGrid } from "./OptionSetValueGrid";
 
 interface OptionSetGroup {
@@ -43,7 +44,7 @@ function groupByOptionSet(items: OptionSetValueTranslationItemDto[]): OptionSetG
  */
 export function OptionSetValueGroups({ items }: { items: OptionSetValueTranslationItemDto[] }) {
   if (items.length === 0) {
-    return <div style={{ padding: "16px", color: "var(--colorNeutralForeground3)" }}>No choice values found.</div>;
+    return <EmptyState message="No choice values found." />;
   }
 
   const groups = groupByOptionSet(items);

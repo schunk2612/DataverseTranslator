@@ -1,4 +1,5 @@
 import {
+  CounterBadge,
   Field,
   Input,
   MessageBar,
@@ -7,18 +8,31 @@ import {
   Tab,
   TabList,
   Text,
+  makeStyles,
+  tokens,
   type SelectTabData,
   type SelectTabEvent,
 } from "@fluentui/react-components";
-import { useState } from "react";
+import { NavigationRegular, TranslateRegular } from "@fluentui/react-icons";
+import { useEffect, useState } from "react";
 import { useTranslation } from "../../context/TranslationContext";
-import type { ColumnTranslationItemDto, TranslationCategory } from "../../types/translation";
-import { columnKey } from "../../types/translationKeys";
+import { describeLanguage } from "../../services/lcidLanguageNames";
+import type {
+  ColumnTranslationItemDto,
+  FormLabelTranslationItemDto,
+  NameTranslationItemDto,
+  TranslationCategory,
+} from "../../types/translation";
+import { columnKey, formLabelKey } from "../../types/translationKeys";
+import { ContextHeader } from "./ContextHeader";
+import { EmptyState } from "./EmptyState";
+import { FilterBar, type FilterMode } from "./FilterBar";
 import { FormLabelGroups } from "./FormLabelGroups";
 import { NameTranslationGrid } from "./NameTranslationGrid";
 import { OptionSetValueGrid } from "./OptionSetValueGrid";
 import { OptionSetValueGroups } from "./OptionSetValueGroups";
 import { TableMetadataPanel } from "./TableMetadataPanel";
+import { categoryCounts, openCount, sumCounts, type CategoryCount } from "./translationCounts";
 import { TranslationDataGrid, type TranslationGridRow } from "./TranslationDataGrid";
 
 const CATEGORY_LABELS: Record<TranslationCategory, string> = {
@@ -32,11 +46,54 @@ const CATEGORY_LABELS: Record<TranslationCategory, string> = {
   formColumns: "Form fields",
 };
 
+const useStyles = makeStyles({
+  root: {
+    display: "flex",
+    flexDirection: "column",
+    height: "100%",
+  },
+  tabList: {
+    paddingLeft: tokens.spacingHorizontalM,
+    borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+  },
+  tabLabel: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalXS,
+  },
+  bar: {
+    padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalS} 0`,
+  },
+  optionSetHeader: {
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalXS,
+    padding: `${tokens.spacingVerticalM} ${tokens.spacingHorizontalS} ${tokens.spacingVerticalXS}`,
+  },
+  optionSetFields: {
+    display: "flex",
+    gap: tokens.spacingHorizontalL,
+    alignItems: "end",
+    flexWrap: "wrap",
+  },
+  field: {
+    minWidth: "240px",
+  },
+  scroll: {
+    overflow: "auto",
+    flexGrow: 1,
+  },
+  loading: {
+    padding: tokens.spacingVerticalXXXL,
+  },
+});
+
 /**
  * Tabbed view over the translation categories (meta data, columns, options, and the form-based tabs /
  * sections / form fields) for the currently selected table, or just the options for a global option set.
  */
 export function TranslationTabs() {
+  const styles = useStyles();
   const {
     selection,
     lcid,
@@ -48,24 +105,33 @@ export function TranslationTabs() {
     getEditedValue,
     editOptionSetDisplayName,
     getOptionSetDisplayName,
+    getRecordName,
+    getOptionSetValueLabel,
+    getOptionSetValueDescription,
   } = useTranslation();
   const [category, setCategory] = useState<TranslationCategory>("metadata");
+  const [filterMode, setFilterMode] = useState<FilterMode>("all");
+  const [filterText, setFilterText] = useState("");
+
+  // Reset the grid filter whenever the selection or the active tab changes, so every category starts by
+  // showing all of its rows. Otherwise a lingering "Only open/changed" filter can hide the rows of a
+  // freshly opened tab (e.g. Form fields), which looks like the data is missing or does not save.
+  useEffect(() => {
+    setFilterMode("all");
+    setFilterText("");
+  }, [selection, category]);
 
   const handleSelect = (_event: SelectTabEvent, data: SelectTabData) => {
     setCategory(data.value as TranslationCategory);
   };
 
   if (!selection) {
-    return (
-      <div style={{ padding: "32px", color: "var(--colorNeutralForeground3)" }}>
-        Please select a table or a global choice on the left.
-      </div>
-    );
+    return <EmptyState icon={<NavigationRegular />} message="Please select a table or a global choice on the left." />;
   }
 
   if (error) {
     return (
-      <div style={{ padding: "32px" }}>
+      <div className={styles.bar}>
         <MessageBar intent="error">
           <MessageBarBody>{error}</MessageBarBody>
         </MessageBar>
@@ -74,15 +140,16 @@ export function TranslationTabs() {
   }
 
   if (lcid === null) {
-    return (
-      <div style={{ padding: "32px", color: "var(--colorNeutralForeground3)" }}>
-        Please select a target language in the top right first.
-      </div>
-    );
+    return <EmptyState icon={<TranslateRegular />} message="Please select a target language in the top right first." />;
   }
 
   if (isLoading || !translationSet) {
-    return <Spinner label="Loading translations (switching language, this may take a moment)..." style={{ padding: "32px" }} />;
+    return (
+      <Spinner
+        className={styles.loading}
+        label="Loading translations (switching language, this may take a moment)..."
+      />
+    );
   }
 
   const visibleCategories: TranslationCategory[] =
@@ -93,6 +160,51 @@ export function TranslationTabs() {
   // Keep the selected tab valid: a global option set only exposes "Options", so fall back to the
   // first visible category when the remembered tab (e.g. "columns") is not available for this selection.
   const activeCategory = visibleCategories.includes(category) ? category : visibleCategories[0];
+
+  const counts = categoryCounts(translationSet);
+  const overall = sumCounts(counts, visibleCategories);
+  const title = selection.displayName;
+  const technicalName = selection.kind === "table" ? selection.logicalName : selection.name;
+
+  // Read-only, client-side filtering of the already-loaded rows (F11).
+  const query = filterText.trim().toLowerCase();
+  const matchesText = (...fields: string[]) => query === "" || fields.some((f) => f.toLowerCase().includes(query));
+  const matchesMode = (open: boolean, changed: boolean) =>
+    filterMode === "all" ? true : filterMode === "open" ? open : changed;
+
+  const filterFormLabels = (items: FormLabelTranslationItemDto[]) =>
+    items.filter((item) => {
+      const current = getEditedValue(formLabelKey(item), item.translatedLabel);
+      return (
+        matchesMode(current.trim() === "", current !== item.translatedLabel) &&
+        matchesText(item.logicalName, item.defaultLabel, current, item.formName)
+      );
+    });
+  const filterNames = (items: NameTranslationItemDto[]) =>
+    items.filter((item) => {
+      const current = getRecordName(item);
+      return (
+        matchesMode(current.trim() === "", current !== item.translatedLabel) &&
+        matchesText(item.context, item.defaultLabel, current)
+      );
+    });
+  const filteredColumns = translationSet.columns.filter((item) => {
+    const current = getEditedValue(columnKey(item), item.translatedLabel);
+    return (
+      matchesMode(current.trim() === "", current !== item.translatedLabel) &&
+      matchesText(item.logicalName, item.defaultLabel, current)
+    );
+  });
+  const filteredOptionSetValues = translationSet.optionSetValues.filter((item) => {
+    const label = getOptionSetValueLabel(item);
+    const description = getOptionSetValueDescription(item);
+    return (
+      matchesMode(
+        label.trim() === "",
+        label !== item.translatedLabel || description !== item.translatedDescription,
+      ) && matchesText(String(item.optionValue), item.defaultLabel, label, item.defaultDescription, description)
+    );
+  });
 
   const isFormCategory =
     activeCategory === "tabs" || activeCategory === "sections" || activeCategory === "formColumns";
@@ -105,17 +217,27 @@ export function TranslationTabs() {
   const header = translationSet.optionSetHeader;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <TabList selectedValue={activeCategory} onTabSelect={handleSelect}>
+    <div className={styles.root}>
+      <ContextHeader
+        title={title}
+        technicalName={technicalName}
+        targetLanguage={describeLanguage(lcid)}
+        count={overall}
+      />
+
+      <TabList className={styles.tabList} selectedValue={activeCategory} onTabSelect={handleSelect}>
         {visibleCategories.map((value) => (
           <Tab key={value} value={value}>
-            {CATEGORY_LABELS[value]}
+            <span className={styles.tabLabel}>
+              {CATEGORY_LABELS[value]}
+              <TabCount count={counts[value]} />
+            </span>
           </Tab>
         ))}
       </TabList>
 
       {isReadOnly && (
-        <div style={{ padding: "8px 8px 0" }}>
+        <div className={styles.bar}>
           <MessageBar intent="warning">
             <MessageBarBody>This item is managed and cannot be edited. All fields are read-only.</MessageBarBody>
           </MessageBar>
@@ -123,13 +245,13 @@ export function TranslationTabs() {
       )}
 
       {activeCategory === "optionSetValues" && header && (
-        <div style={{ padding: "12px 8px 4px", display: "flex", flexDirection: "column", gap: "6px" }}>
+        <div className={styles.optionSetHeader}>
           <Text weight="semibold">{header.name}</Text>
-          <div style={{ display: "flex", gap: "16px", alignItems: "end", flexWrap: "wrap" }}>
-            <Field label="Display name (default language)" style={{ minWidth: "240px" }}>
+          <div className={styles.optionSetFields}>
+            <Field label="Display name (default language)" className={styles.field}>
               <Input value={header.defaultDisplayName} readOnly />
             </Field>
-            <Field label="Display name (selected language)" style={{ minWidth: "240px" }}>
+            <Field label="Display name (selected language)" className={styles.field}>
               <Input
                 readOnly={isReadOnly}
                 value={getOptionSetDisplayName(header.translatedDisplayName)}
@@ -141,7 +263,7 @@ export function TranslationTabs() {
       )}
 
       {isFormCategory && currentFormBucketEmpty && diagnostics && (
-        <div style={{ padding: "8px 8px 0" }}>
+        <div className={styles.bar}>
           <MessageBar intent="info">
             <MessageBarBody>
               No labels of this category were found in the {diagnostics.formsTranslatable} translatable form(s) of this
@@ -151,50 +273,77 @@ export function TranslationTabs() {
         </div>
       )}
 
-      <div style={{ overflow: "auto", flex: 1 }}>
+      {activeCategory !== "metadata" && (
+        <FilterBar mode={filterMode} onModeChange={setFilterMode} text={filterText} onTextChange={setFilterText} />
+      )}
+
+      <div className={styles.scroll}>
         {activeCategory === "metadata" && translationSet.tableMetadata && (
           <TableMetadataPanel metadata={translationSet.tableMetadata} />
         )}
         {activeCategory === "columns" && (
           <TranslationDataGrid<ColumnTranslationItemDto>
-            rows={translationSet.columns.map((item) => toColumnRow(item))}
+            rows={filteredColumns.map((item) => toColumnRow(item))}
             getEditedValue={getEditedValue}
             onEdit={editColumn}
-            emptyMessage="No columns found."
+            emptyMessage="No columns match the filter."
             readOnly={isReadOnly}
           />
         )}
         {activeCategory === "views" && (
           <NameTranslationGrid
-            items={translationSet.viewNames}
+            items={filterNames(translationSet.viewNames)}
             contextHeader="View type"
-            emptyMessage="No views found."
+            emptyMessage="No views match the filter."
           />
         )}
         {activeCategory === "forms" && (
           <NameTranslationGrid
-            items={translationSet.formNames}
+            items={filterNames(translationSet.formNames)}
             contextHeader="Form type"
-            emptyMessage="No forms found."
+            emptyMessage="No forms match the filter."
           />
         )}
         {activeCategory === "tabs" && (
-          <FormLabelGroups items={translationSet.tabs} emptyMessage="No form tabs found." />
+          <FormLabelGroups items={filterFormLabels(translationSet.tabs)} emptyMessage="No form tabs match the filter." />
         )}
         {activeCategory === "sections" && (
-          <FormLabelGroups items={translationSet.sections} emptyMessage="No sections found." />
+          <FormLabelGroups
+            items={filterFormLabels(translationSet.sections)}
+            emptyMessage="No sections match the filter."
+          />
         )}
         {activeCategory === "formColumns" && (
-          <FormLabelGroups items={translationSet.formColumns} emptyMessage="No form fields found." />
+          <FormLabelGroups
+            items={filterFormLabels(translationSet.formColumns)}
+            emptyMessage="No form fields match the filter."
+          />
         )}
         {activeCategory === "optionSetValues" &&
           (selection.kind === "table" ? (
-            <OptionSetValueGroups items={translationSet.optionSetValues} />
+            <OptionSetValueGroups items={filteredOptionSetValues} />
           ) : (
-            <OptionSetValueGrid items={translationSet.optionSetValues} />
+            <OptionSetValueGrid items={filteredOptionSetValues} />
           ))}
       </div>
     </div>
+  );
+}
+
+/** A per-tab count badge: the category's translatable total, highlighted while items are still open. */
+function TabCount({ count }: { count: CategoryCount }) {
+  if (count.total === 0) {
+    return null;
+  }
+  const open = openCount(count);
+  return (
+    <CounterBadge
+      count={count.total}
+      size="small"
+      appearance={open > 0 ? "filled" : "ghost"}
+      color="informative"
+      aria-label={`${count.translated} of ${count.total} translated`}
+    />
   );
 }
 

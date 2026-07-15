@@ -2,6 +2,7 @@ import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, Text } from 
 import { useTranslation } from "../../context/TranslationContext";
 import type { FormLabelTranslationItemDto } from "../../types/translation";
 import { formLabelKey } from "../../types/translationKeys";
+import { EmptyState } from "./EmptyState";
 import { TranslationDataGrid, type TranslationGridRow } from "./TranslationDataGrid";
 
 interface FormGroup {
@@ -55,7 +56,7 @@ export function FormLabelGroups({ items, emptyMessage }: { items: FormLabelTrans
   const { getEditedValue, editFormLabel, isReadOnly } = useTranslation();
 
   if (items.length === 0) {
-    return <div style={{ padding: "16px", color: "var(--colorNeutralForeground3)" }}>{emptyMessage}</div>;
+    return <EmptyState message={emptyMessage} />;
   }
 
   const groups = groupByForm(items);
