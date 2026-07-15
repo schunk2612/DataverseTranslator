@@ -34,13 +34,15 @@ export function SaveAndPublishButton() {
 
   const handleClick = async () => {
     const result = await saveAndPublish();
+    // Errors stay on screen far longer than the default so a real failure cannot be missed (the old UI
+    // showed a persistent MessageBar); success auto-dismisses quickly.
     if (!result) {
       dispatchToast(
         <Toast>
           <ToastTitle>Save failed</ToastTitle>
           <ToastBody>The changes could not be saved.</ToastBody>
         </Toast>,
-        { intent: "error" },
+        { intent: "error", timeout: 20000 },
       );
       return;
     }
@@ -57,7 +59,7 @@ export function SaveAndPublishButton() {
           <ToastTitle>Some changes could not be saved</ToastTitle>
           <ToastBody>{result.errors.join("; ")}</ToastBody>
         </Toast>,
-        { intent: "error" },
+        { intent: "error", timeout: 20000 },
       );
     }
   };

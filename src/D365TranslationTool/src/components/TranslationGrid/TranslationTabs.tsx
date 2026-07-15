@@ -14,7 +14,7 @@ import {
   type SelectTabEvent,
 } from "@fluentui/react-components";
 import { NavigationRegular, TranslateRegular } from "@fluentui/react-icons";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "../../context/TranslationContext";
 import { describeLanguage } from "../../services/lcidLanguageNames";
 import type {
@@ -112,6 +112,14 @@ export function TranslationTabs() {
   const [category, setCategory] = useState<TranslationCategory>("metadata");
   const [filterMode, setFilterMode] = useState<FilterMode>("all");
   const [filterText, setFilterText] = useState("");
+
+  // Reset the grid filter whenever the selection or the active tab changes, so every category starts by
+  // showing all of its rows. Otherwise a lingering "Only open/changed" filter can hide the rows of a
+  // freshly opened tab (e.g. Form fields), which looks like the data is missing or does not save.
+  useEffect(() => {
+    setFilterMode("all");
+    setFilterText("");
+  }, [selection, category]);
 
   const handleSelect = (_event: SelectTabEvent, data: SelectTabData) => {
     setCategory(data.value as TranslationCategory);
