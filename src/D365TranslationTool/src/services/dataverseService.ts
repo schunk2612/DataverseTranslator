@@ -18,7 +18,7 @@ import type {
   LocalOptionSet,
   RetrieveAvailableLanguagesResult,
 } from "../types/dataverseWebApi";
-import { createSingleLanguageLabel, getDefaultText, getText } from "./labelHelper";
+import { createSingleLanguageLabel, getDefaultText, getText, setLocalizedLabel } from "./labelHelper";
 import { describeLanguage } from "./lcidLanguageNames";
 import { getUserUiLanguage, loadFormLabelBuckets, resetUserCache, saveFormLabels } from "./formTranslationService";
 
@@ -262,7 +262,13 @@ export async function saveTableTranslations(
       `Attributes(LogicalName='${item.logicalName}')` as DataverseAPI.EntityRelatedMetadataPath,
     );
     const attributeDefinition = current as Record<string, unknown>;
-    attributeDefinition.DisplayName = createSingleLanguageLabel(item.text, request.lcid);
+    // Merge the edit into the existing labels so only the selected language changes; replacing the whole
+    // DisplayName with a single language would drop the other languages, including the base language.
+    attributeDefinition.DisplayName = setLocalizedLabel(
+      attributeDefinition.DisplayName as DataverseAPI.Label | undefined,
+      request.lcid,
+      item.text,
+    );
     await window.dataverseAPI.updateAttribute(entityLogicalName, item.logicalName, attributeDefinition, {
       mergeLabels: true,
     });
@@ -324,8 +330,8 @@ const TABLE_METADATA_PROPERTY: Record<keyof TableMetadataSaveItem, string> = {
 
 /**
  * Updates the target-language table-level labels (display name, plural name, description) using the
- * retrieve-modify-PUT pattern that `UpdateEntity` requires. Only edited fields are written;
- * `mergeLabels` keeps the other languages' labels intact.
+ * retrieve-modify-PUT pattern that `UpdateEntity` requires. Only edited fields are written and only for the
+ * selected language; every other language's label is preserved (see {@link setLocalizedLabel}).
  */
 async function saveTableMetadata(
   entityLogicalName: string,
@@ -340,7 +346,7 @@ async function saveTableMetadata(
   for (const [field, property] of Object.entries(TABLE_METADATA_PROPERTY)) {
     const text = changes[field as keyof TableMetadataSaveItem];
     if (text !== undefined) {
-      definition[property] = createSingleLanguageLabel(text, lcid);
+      definition[property] = setLocalizedLabel(definition[property] as DataverseAPI.Label | undefined, lcid, text);
     }
   }
 
@@ -349,7 +355,8 @@ async function saveTableMetadata(
 
 /**
  * Updates the target-language display name of a global option set using the retrieve-modify-PUT pattern
- * required by `UpdateOptionSet`. `mergeLabels` keeps the other languages' display names intact.
+ * required by `UpdateOptionSet`. Only the selected language changes; every other language's display name
+ * is preserved (see {@link setLocalizedLabel}).
  */
 async function updateGlobalOptionSetDisplayName(optionSetName: string, text: string, lcid: number): Promise<void> {
   const definition = (await window.dataverseAPI.queryData(
@@ -358,7 +365,7 @@ async function updateGlobalOptionSetDisplayName(optionSetName: string, text: str
 
   delete definition["@odata.context"];
   delete definition["@odata.etag"];
-  definition.DisplayName = createSingleLanguageLabel(text, lcid);
+  definition.DisplayName = setLocalizedLabel(definition.DisplayName as DataverseAPI.Label | undefined, lcid, text);
 
   await window.dataverseAPI.updateGlobalOptionSet(optionSetName, definition, { mergeLabels: true });
 }

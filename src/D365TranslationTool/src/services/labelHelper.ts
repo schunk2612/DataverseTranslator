@@ -26,3 +26,25 @@ export function createSingleLanguageLabel(text: string, lcid: number): Dataverse
     UserLocalizedLabel: { Label: text, LanguageCode: lcid },
   };
 }
+
+/**
+ * Returns a copy of `existing` in which only the localized label for `lcid` is set to `text`; every other
+ * language's label is preserved unchanged.
+ *
+ * The retrieve-modify-PUT metadata endpoints (attributes, entities, option sets) must be given the FULL
+ * set of localized labels: replacing the whole {@link DataverseAPI.Label} with just one language drops the
+ * others (including the organization's base language), which `MergeLabels` does not reliably prevent on
+ * these PUT paths. Merging the change into the retrieved label keeps all untouched languages intact.
+ */
+export function setLocalizedLabel(
+  existing: DataverseAPI.Label | null | undefined,
+  lcid: number,
+  text: string,
+): DataverseAPI.Label {
+  const preserved = (existing?.LocalizedLabels ?? []).filter((l) => l.LanguageCode !== lcid);
+  const updated: DataverseAPI.LocalizedLabel = { Label: text, LanguageCode: lcid };
+  return {
+    LocalizedLabels: [...preserved, updated],
+    UserLocalizedLabel: updated,
+  };
+}
