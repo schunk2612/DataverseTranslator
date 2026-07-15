@@ -83,18 +83,25 @@ the connected user's UI language — the loading spinner warns about this.
 ## Saving translations
 
 `saveTableTranslations` / `saveGlobalOptionSetTranslations` collect per-item errors (don't abort), then
-publish only if there were no errors. All writes use `MergeLabels: true` so other languages are kept.
+publish only if there were no errors.
 
-- **Table metadata:** retrieve-modify-PUT — `getEntityMetadata(entity, true)` (full def), set only the edited
-  `DisplayName`/`DisplayCollectionName`/`Description` = `createSingleLanguageLabel(text,lcid)`,
+- **`MergeLabels: true` is NOT enough on retrieve-modify-PUT metadata paths.** Replacing a whole
+  `DisplayName`/`Description` label with a single-language label (`createSingleLanguageLabel`) and PUTting it
+  wipes the other languages — including the base language — even with `MergeLabels: true`. Always merge the
+  edit into the retrieved label instead: `setLocalizedLabel(existingLabel, lcid, text)` keeps every other
+  language's `LocalizedLabels` entry and only replaces the selected LCID. Used for columns, table metadata
+  and the global option-set display name.
+- **Table metadata:** retrieve-modify-PUT — `getEntityMetadata(entity, true)` (full def), for each edited
+  field set `def[prop] = setLocalizedLabel(def[prop], lcid, text)`,
   `updateEntityDefinition(entity, def, {mergeLabels:true})`. (`UpdateEntity` PUT needs the full def.)
-- **Columns:** retrieve full attribute metadata, set `DisplayName = createSingleLanguageLabel(text,lcid)`,
+- **Columns:** retrieve full attribute metadata, set `DisplayName = setLocalizedLabel(def.DisplayName, lcid, text)`,
   `updateAttribute(entity, logicalName, def, {mergeLabels:true})` (PUT semantics need full def).
 - **Option values (local & global):** `updateOptionValue({ OptionSetName | EntityLogicalName+AttributeLogicalName,
   Value, Label?, Description?, MergeLabels:true })`. Only edited fields (label and/or description) are sent.
   `UpdateOptionValue` supports **both** `Label` and `Description`.
 - **Global option-set display name:** retrieve-modify-PUT — `queryData(GlobalOptionSetDefinitions(Name))`,
-  delete `@odata.context`/`@odata.etag`, set `DisplayName`, `updateGlobalOptionSet(name, def, {mergeLabels:true})`.
+  delete `@odata.context`/`@odata.etag`, set `DisplayName = setLocalizedLabel(def.DisplayName, lcid, text)`,
+  `updateGlobalOptionSet(name, def, {mergeLabels:true})`.
   (`UpdateOptionSet` ignores the Options; only the set's own props change.)
 - **Form labels:** `formTranslationService.saveFormLabels` — impersonate the **base** language, retrieve
   each affected form's formxml, `applyLabel(formxml, objectId, targetLcid, text)` on changed elements,
