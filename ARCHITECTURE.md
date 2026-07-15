@@ -15,28 +15,38 @@ metadata: table & column display names, form/view names, form tab/section/field 
   React; an `ExportTranslation` spike) were dropped — see git history / README "Previous implementations".
 - **PPTB host provides** two globals: `window.toolboxAPI` (active connection, events) and
   `window.dataverseAPI` (CRUD, metadata, options, `execute`, publish). Types from `@pptb/types`.
-- Connection is **managed entirely by PPTB** — no connection UI. `multiConnection` is disabled in the
-  manifest (single connection only). See `src/hooks/useConnection.ts`.
+- Connection is **managed entirely by PPTB** — no connection UI; the tool uses a single connection
+  (multi-connection is not enabled). See `src/hooks/useConnection.ts`.
+- **Theme** follows the PPTB host (light/dark) via `src/hooks/useThemeMode.ts`; UI is styled with Griffel
+  (`makeStyles`/`tokens`), no hardcoded colors. See the theming gotcha below.
 
 ## Architecture (hybrid)
 
 Two data paths, deliberately kept separate:
 
-1. **Metadata path (fast)** — columns, local & global option set values, option-set display name.
-   Metadata `LocalizedLabels` contain **all installed languages at once**, so these load in the
-   connection's current language with no side effects.
-2. **Form labels path (language impersonation)** — form tab/section/field labels. `systemform.formxml`
-   only ever returns labels in the **caller's UI language**, and `RetrieveLocLabels` explicitly excludes
-   form elements. So there is no API returning all languages of a form label at once.
+1. **Metadata path (fast)** — table metadata (display/plural name, description), columns, local & global
+   option set values, option-set display name. Metadata `LocalizedLabels` contain **all installed languages
+   at once**, so these load in the connection's current language with no side effects.
+2. **Impersonation path** — form/view *names* and form tab/section/field labels. `systemform.formxml` only
+   ever returns labels in the **caller's UI language**, `savedquery`/`systemform` `name` are localized per
+   user language, and `RetrieveLocLabels` excludes form elements. So there is no API returning all languages
+   of these at once — the tool switches the connected user's language to read/write each one.
 
 Key files:
 - `src/services/dataverseService.ts` — orchestrates metadata load/save + publish.
-- `src/services/formTranslationService.ts` — the language-impersonation load/save for form labels.
+- `src/services/formTranslationService.ts` — the language-impersonation load/save for form/view **names**
+  and form tab/section/field **labels** (`loadImpersonatedTranslations` / `saveFormLabels` / `saveRecordNames`).
 - `src/services/formXmlLabelService.ts` — parse/apply tab/section/cell labels in formxml (DOMParser).
-- `src/services/labelHelper.ts` — read/create `Label` objects (`getText`, `getDefaultText`, `createSingleLanguageLabel`).
-- `src/context/TranslationContext.tsx` — selection, target language, dirty edits, save orchestration, `isReadOnly`.
-- `src/components/TableExplorer/ExplorerTree.tsx` — left nav (tables + global options), filters, highlight.
-- `src/components/TranslationGrid/*` — tabs, generic grid, option-set grid.
+- `src/services/labelHelper.ts` — read/build `Label` objects (`getText`, `getDefaultText`,
+  `createSingleLanguageLabel`, `setLocalizedLabel`).
+- `src/services/lcidLanguageNames.ts` — LCID → human-readable language name (`describeLanguage`).
+- `src/context/TranslationContext.tsx` — selection, target language, dirty edits, `dirtyCount`, save
+  orchestration, `isReadOnly`.
+- `src/hooks/useThemeMode.ts` — resolves the light/dark theme; `src/toaster.ts` — shared toaster id.
+- `src/components/TableExplorer/ExplorerTree.tsx` — left nav (tables + global options), search, segmented
+  All/Editable filter, selection highlight, managed-item lock.
+- `src/components/TranslationGrid/*` — tabs (`TranslationTabs`), context header + progress, per-tab counts,
+  grid filter bar, the generic/option-set/name grids, form + option-set grouping, and shared row-status/counts.
 
 ## Loading translations
 
