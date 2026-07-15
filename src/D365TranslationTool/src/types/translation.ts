@@ -8,7 +8,10 @@ export interface ColumnTranslationItemDto {
 /** A single translatable label found inside a form's FormXml (tab, section or field/cell label override). */
 export interface FormLabelTranslationItemDto {
   formId: string;
+  /** The owning form's name in the base (system) language. */
   formName: string;
+  /** The owning form's name in the selected target language (empty if not translated). */
+  formNameLocalized: string;
   objectId: string;
   logicalName: string;
   defaultLabel: string;

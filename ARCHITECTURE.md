@@ -82,6 +82,8 @@ switches. Buckets:
   column shows the view/form type).
 - Tabs → "Tabs", sections → "Sections", cells with a label override → "Form fields"; these three are
   **grouped by form** in the UI (`FormLabelGroups`, keyed by `formId`), since a table can have several forms.
+  Each form is a **collapsible** accordion section (all expanded by default); the heading shows the
+  localized form name with the base/system name in parentheses (`localized (system)`).
 
 This is the XrmToolBox **Easy Translator** technique
 ([MscrmTools/MsCrmTools.Translator], `AppCode/FormTranslation.cs`). It is slower and temporarily changes

@@ -161,9 +161,11 @@ export async function loadImpersonatedTranslations(
   };
 
   for (const entry of aggregated.values()) {
+    const formName = formNameAccumulators.get(entry.formId);
     const item: FormLabelTranslationItemDto = {
       formId: entry.formId,
-      formName: entry.formName,
+      formName: formName?.nameByLcid.get(baseLcid) ?? entry.formName,
+      formNameLocalized: formName?.nameByLcid.get(targetLcid) ?? "",
       objectId: entry.objectId,
       logicalName: entry.name,
       defaultLabel: entry.textByLcid.get(baseLcid) ?? "",
