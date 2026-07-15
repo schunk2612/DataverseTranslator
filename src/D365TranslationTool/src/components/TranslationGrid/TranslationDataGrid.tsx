@@ -7,6 +7,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from "@fluentui/react-components";
+import { EmptyState } from "./EmptyState";
 import { CopyFromBaseButton, StatusDot, rowStatus, useGridStyles } from "./rowStatus";
 
 /** A row normalized for display in the {@link TranslationDataGrid}, regardless of its source category. */
@@ -42,7 +43,7 @@ export function TranslationDataGrid<T>({
   const styles = useGridStyles();
 
   if (rows.length === 0) {
-    return <div style={{ padding: "16px", color: "var(--colorNeutralForeground3)" }}>{emptyMessage}</div>;
+    return <EmptyState message={emptyMessage} />;
   }
 
   return (

@@ -10,6 +10,7 @@ import {
 import { useTranslation } from "../../context/TranslationContext";
 import type { OptionSetValueTranslationItemDto } from "../../types/translation";
 import { optionSetValueKey } from "../../types/translationKeys";
+import { EmptyState } from "./EmptyState";
 import { CopyFromBaseButton, StatusDot, useGridStyles, type RowStatus } from "./rowStatus";
 
 /**
@@ -27,7 +28,7 @@ export function OptionSetValueGrid({ items }: { items: OptionSetValueTranslation
   } = useTranslation();
 
   if (items.length === 0) {
-    return <div style={{ padding: "16px", color: "var(--colorNeutralForeground3)" }}>No choice values found.</div>;
+    return <EmptyState message="No choice values found." />;
   }
 
   return (

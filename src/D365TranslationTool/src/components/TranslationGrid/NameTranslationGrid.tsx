@@ -10,6 +10,7 @@ import {
 import { useTranslation } from "../../context/TranslationContext";
 import type { NameTranslationItemDto } from "../../types/translation";
 import { nameTranslationKey } from "../../types/translationKeys";
+import { EmptyState } from "./EmptyState";
 import { CopyFromBaseButton, StatusDot, rowStatus, useGridStyles } from "./rowStatus";
 
 /**
@@ -30,7 +31,7 @@ export function NameTranslationGrid({
   const { isReadOnly, editRecordName, getRecordName } = useTranslation();
 
   if (items.length === 0) {
-    return <div style={{ padding: "16px", color: "var(--colorNeutralForeground3)" }}>{emptyMessage}</div>;
+    return <EmptyState message={emptyMessage} />;
   }
 
   return (
