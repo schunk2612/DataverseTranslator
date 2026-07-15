@@ -25,6 +25,8 @@ const useStyles = makeStyles({
   },
   sidebar: {
     width: "320px",
+    // Never let a wide main area shrink the sidebar to nothing (the tree would "disappear").
+    flexShrink: 0,
     borderRight: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
     display: "flex",
     flexDirection: "column",
@@ -33,6 +35,9 @@ const useStyles = makeStyles({
   },
   main: {
     flexGrow: 1,
+    // min-width:0 lets the main column shrink below its content width so wide grids scroll inside it
+    // (their scroll container) instead of pushing the sidebar out of the row.
+    minWidth: 0,
     overflow: "hidden",
     display: "flex",
     flexDirection: "column",
