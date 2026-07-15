@@ -34,6 +34,23 @@ export interface OptionSetHeaderDto {
   translatedDisplayName: string;
 }
 
+/** The three translatable table-level metadata fields shown in the "Meta Data" tab. */
+export type TableMetadataField = "displayName" | "displayCollectionName" | "description";
+
+/**
+ * The translatable table-level metadata: display name, plural (collection) name and description, each
+ * with its base-language text (read-only) and the selected target-language text (editable).
+ */
+export interface TableMetadataDto {
+  logicalName: string;
+  defaultDisplayName: string;
+  translatedDisplayName: string;
+  defaultCollectionName: string;
+  translatedCollectionName: string;
+  defaultDescription: string;
+  translatedDescription: string;
+}
+
 /** Counters that let the UI explain why a form-based tab has no rows. */
 export interface TranslationDiagnostics {
   /** Number of translatable forms (Main/Quick View/Quick Create) found for the table. */
@@ -50,6 +67,8 @@ export interface TranslationSetDto {
   sections: FormLabelTranslationItemDto[];
   formColumns: FormLabelTranslationItemDto[];
   optionSetValues: OptionSetValueTranslationItemDto[];
+  /** Table-level metadata (display/plural name, description); only set for a table selection. */
+  tableMetadata?: TableMetadataDto;
   /** Display name of the selected global option set (only set for a global option set selection). */
   optionSetHeader?: OptionSetHeaderDto;
   /** Present for table selections; helps diagnose empty form tabs. */
@@ -82,12 +101,20 @@ export interface OptionSetValueSaveItem {
   description?: string;
 }
 
+/**
+ * Changed table-level metadata to be persisted. Each field is set only if it was edited; an undefined
+ * field means it was not changed and must be left untouched.
+ */
+export type TableMetadataSaveItem = Partial<Record<TableMetadataField, string>>;
+
 /** The full set of pending changes for a save-and-publish operation. */
 export interface SaveTranslationsRequest {
   lcid: number;
   columns: ColumnTranslationSaveItem[];
   formLabels: FormLabelSaveItem[];
   optionSetValues: OptionSetValueSaveItem[];
+  /** Changed table-level metadata, or undefined if none of the metadata fields were edited. */
+  tableMetadata?: TableMetadataSaveItem;
 }
 
 /** Result of a save-and-publish operation. */
@@ -97,5 +124,11 @@ export interface SaveTranslationsResultDto {
   errors: string[];
 }
 
-/** The 5 translation categories shown as tabs in the UI. */
-export type TranslationCategory = "columns" | "forms" | "sections" | "formColumns" | "optionSetValues";
+/** The translation categories shown as tabs in the UI. */
+export type TranslationCategory =
+  | "metadata"
+  | "columns"
+  | "forms"
+  | "sections"
+  | "formColumns"
+  | "optionSetValues";

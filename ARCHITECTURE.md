@@ -47,6 +47,9 @@ Key files:
   Returns ALL tables now; the "Editable/All" toggle filters `isCustomizable` client-side (default editable).
 - **Global option sets:** `queryData("GlobalOptionSetDefinitions?$select=Name,DisplayName,IsCustomizable")`.
 - **Table translation set** (`getTableTranslations`):
+  - Table metadata: `getEntityMetadata(entity, true, ["LogicalName","DisplayName","DisplayCollectionName","Description"])`
+    → `DisplayName` (display name), `DisplayCollectionName` (plural name) and `Description`, each base + target.
+    Shown in the "Meta Data" tab (`TableMetadataPanel`).
   - Columns: `getEntityRelatedMetadata(entity,"Attributes",["LogicalName","AttributeType","AttributeOf","DisplayName"])`,
     filter out `AttributeOf` (child attrs). base = `getDefaultText`, target = `getText`.
   - Local option sets: 4 bulk queries, one per attribute cast
@@ -74,6 +77,9 @@ the connected user's UI language — the loading spinner warns about this.
 `saveTableTranslations` / `saveGlobalOptionSetTranslations` collect per-item errors (don't abort), then
 publish only if there were no errors. All writes use `MergeLabels: true` so other languages are kept.
 
+- **Table metadata:** retrieve-modify-PUT — `getEntityMetadata(entity, true)` (full def), set only the edited
+  `DisplayName`/`DisplayCollectionName`/`Description` = `createSingleLanguageLabel(text,lcid)`,
+  `updateEntityDefinition(entity, def, {mergeLabels:true})`. (`UpdateEntity` PUT needs the full def.)
 - **Columns:** retrieve full attribute metadata, set `DisplayName = createSingleLanguageLabel(text,lcid)`,
   `updateAttribute(entity, logicalName, def, {mergeLabels:true})` (PUT semantics need full def).
 - **Option values (local & global):** `updateOptionValue({ OptionSetName | EntityLogicalName+AttributeLogicalName,
