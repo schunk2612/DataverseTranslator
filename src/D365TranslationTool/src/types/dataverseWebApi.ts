@@ -45,6 +45,9 @@ export interface OptionRow {
 /** The `OptionSet` complex property expanded off a local (non-global) picklist/state/status attribute. */
 export interface LocalOptionSet {
   IsGlobal?: boolean;
+  /** Technical (schema) name of the option set. */
+  Name?: string;
+  DisplayName?: DataverseAPI.Label | null;
   Options: OptionRow[];
 }
 

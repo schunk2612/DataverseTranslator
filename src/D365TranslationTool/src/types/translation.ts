@@ -43,6 +43,10 @@ export interface OptionSetValueTranslationItemDto {
   translatedLabel: string;
   defaultDescription: string;
   translatedDescription: string;
+  /** The owning option set's display name in the selected language, used to group/head the local sets. */
+  optionSetDisplayLabel: string;
+  /** The owning option set's technical (schema) database name. */
+  optionSetTechnicalName: string;
 }
 
 /** The display name of a global option set, shown as read-only context above its options. */
