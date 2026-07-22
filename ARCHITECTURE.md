@@ -172,6 +172,33 @@ publish only if there were no errors.
 - **UI counts/progress/filters are read-only** derivations from the loaded `translationSet` and the dirty
   maps (`translationCounts`, `dirtyCount`, the grid `FilterBar`). They must never trigger network calls.
 
+## Manifest & distribution (`package.json`)
+
+The tool's `package.json` **is** the PPTB manifest.
+
+- **`main` and `icon` resolve relative to `dist/`** — `main: "index.html"` → `dist/index.html`,
+  `icon: "icons/tool.svg"` → `dist/icons/tool.svg`. The project-root `index.html` is only the Vite dev
+  template (it loads `/src/main.tsx`) and must never be treated as the shipped entry point.
+- `author` ("Alexander Schunk, SCHUNK-bsc") is what PPTB shows as the publisher **on npm installs**. For a
+  tool loaded from a debug folder PPTB always shows "Locally Developed Tool" — that is PPTB behaviour, not
+  a manifest value, and is expected.
+- `features.multiConnection` is **required** as soon as a `features` object exists (`"none"` here, the tool
+  is single-connection). Keep `minAPI` at `1.2.0` — use feature detection for newer host APIs (as
+  `useThemeMode` does) instead of raising it.
+- Validate with `node node_modules/@pptb/types/bin/pptb-validate.js` (URL reachability checks are on by
+  default; `--skip-url-checks` to skip them). Rules live in `node_modules/@pptb/types/lib/validate.js`.
+- **Two validator errors are currently expected and accepted** (internal distribution): 
+  `configurations.repository` "not accessible" (private Azure DevOps repo — anonymous HEAD fails) and
+  `configurations.readmeUrl` "not accessible" (deliberate TODO placeholder). Both are URL-reachability
+  only, affect just the in-app doc/repo links, and do not block installation. Everything else validates
+  clean, with no warnings.
+
+Handing the tool to a tester/customer:
+- **Debug folder (verified):** a folder containing only `package.json` + `dist/` is enough. Enable debug
+  mode in the PPTB settings and load that folder. Build it with `npm ci && npm run build`.
+- **npm:** `files: ["dist"]`, so `npm pack` ships `package.json` + `dist/` (~195 kB). Nothing has been
+  published to a feed yet, which is why the package could still be renamed freely.
+
 ## Contributing / workflow
 
 - Branches: `main` and `dev`, both protected by a min-1-reviewer PR policy (votes reset on push).
@@ -186,3 +213,7 @@ publish only if there were no errors.
 - Bundle >500 kB warning (~674 kB after the UI redesign added dark theme, toasts, progress/badges/filters).
   IIFE build with `inlineDynamicImports` prevents route splitting; revisit if size becomes a problem.
 - Consider persisting the "Editable/All" toggle, the remembered target language and the grid filter mode.
+- **After the Azure DevOps → Git migration (prerequisite for the marketplace):** point
+  `configurations.repository` at the new Git URL and replace the `configurations.readmeUrl` TODO
+  placeholder with a reachable **raw** README URL (must not be on `github.com` — use
+  `raw.githubusercontent.com` or another reachable host), until `pptb-validate` passes without errors.
