@@ -1,19 +1,21 @@
 # D365 Translation
 
-A tool for the [Power Platform ToolBox (PPTB)](https://powerplatformtoolbox.com) to translate tables,
-columns, forms (tabs), sections, form fields and choice (option set) values in Dynamics 365 Customer
-Engagement / Dataverse.
+A tool for the [Power Platform ToolBox (PPTB)](https://powerplatformtoolbox.com) to translate table
+metadata, columns, choice (option set) values, view and form names, and form tab/section/field labels in
+Dynamics 365 Customer Engagement / Dataverse.
 
-> For the design rationale and the non-obvious Dataverse/PPTB gotchas (how form labels are loaded via
-> language impersonation, the metadata vs. form-XML split, etc.), see [ARCHITECTURE.md](ARCHITECTURE.md).
+> For the design rationale and the non-obvious Dataverse/PPTB gotchas (how form labels and names are
+> loaded via language impersonation, the metadata vs. form-XML split, the `MergeLabels` pitfall, etc.),
+> see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Architecture
 
 PPTB tools are plain web apps (React + TypeScript + Vite) that the PPTB host (Electron) loads in a
 sandboxed iframe. The host exposes two global APIs:
 
-- `window.toolboxAPI` – the active Dataverse connection (`connections.getActiveConnection()`) and
-  platform events. **Connection management is entirely handled by PPTB** – this tool has no connection UI.
+- `window.toolboxAPI` – the active Dataverse connection (`connections.getActiveConnection()`), platform
+  events and the current UI theme. **Connection management is entirely handled by PPTB** – this tool has
+  no connection UI.
 - `window.dataverseAPI` – CRUD, metadata, choice values, custom actions/functions and publishing against
   the active connection.
 
@@ -21,61 +23,80 @@ The whole tool lives in a single project: `src/D365TranslationTool` (no separate
 
 ```
 src/D365TranslationTool/
-  package.json                 PPTB manifest (name, displayName, icon, features.minAPI, ...)
+  package.json                 PPTB manifest (name, displayName, author, icon, features, configurations)
   vite.config.ts               IIFE build + HTML tweak for PPTB
   src/
     services/
       dataverseService.ts        Bundles the window.dataverseAPI calls (languages, tables, choices,
                                   loading/saving/publishing translations)
-      formTranslationService.ts  Reads/writes form labels via language impersonation (see below)
+      formTranslationService.ts  Reads/writes form & view names and form labels via language impersonation
       formXmlLabelService.ts     Parses/updates tab/section/field labels in the form XML (DOMParser)
-      labelHelper.ts             Reads/creates multi-language label objects
+      labelHelper.ts             Reads/builds multi-language label objects
       lcidLanguageNames.ts       Maps LCIDs to human-readable language names
-    hooks/useConnection.ts       Reads the active PPTB connection, reacts to connection events
+    hooks/
+      useConnection.ts           Reads the active PPTB connection, reacts to connection events
+      useThemeMode.ts            Resolves the light/dark theme from the PPTB host
     context/TranslationContext.tsx  Selection (table/choice), target language, unsaved edits
-    components/                  Fluent UI React v9 UI (explorer tree, language selector,
-                                  translation grid with tabs, save-and-publish button)
+    toaster.ts                   Shared toaster id used for save feedback
+    components/                  Fluent UI React v9 UI (explorer tree, language selector, context header
+                                  with progress, tabbed translation grids, save & publish action)
 ```
+
+The UI follows the PPTB host's **light/dark theme** and is styled with Fluent UI tokens throughout.
 
 ## How form translations work (important)
 
-Column and choice-value translations come from the Dataverse **metadata**, whose `LocalizedLabels`
-contain every installed language at once – simple and fast.
+Table metadata, column and choice-value translations come from the Dataverse **metadata**, whose
+`LocalizedLabels` contain every installed language at once – simple and fast.
 
-Form tab/section/field labels are different. `systemform.formxml` only ever returns the labels resolved
-to the **calling user's UI language**, and `RetrieveLocLabels` explicitly does not support form elements.
-So there is no API that returns all languages of a form label at once.
+Form and view **names** (`systemform.name`, `savedquery.name`) and form tab/section/field **labels** are
+different. `systemform.formxml` only ever returns the labels resolved to the **calling user's UI
+language**, those `name` fields are localized per user language as well, and `RetrieveLocLabels`
+explicitly does not support form elements. So there is no API that returns all languages at once.
 
 This tool uses the same technique as XrmToolBox's *Easy Translator*: it temporarily switches the
-connected user's language (`usersettings`), re-reads the `formxml` for the base and target language, and
+connected user's language (`usersettings`), re-reads everything for the base and target language, and
 merges the result. Writing works the same way. Consequences to be aware of:
 
-- The connected user's UI language is **temporarily changed** during a form load/save and restored
+- The connected user's UI language is **temporarily changed** during such a load/save and restored
   afterwards. Avoid running the tool while actively working in the same Dynamics session in another tab.
-- There is a short delay (~2s per language) after each switch, so loading/saving forms is noticeably
-  slower than columns/choices.
-- Columns and choice values do **not** use impersonation – they stay on the fast metadata path.
+- There is a short delay (~2s per language) after each switch, so loading/saving these is noticeably
+  slower than columns/choices. Names and form labels are read in a *single* impersonation pass, so the
+  names cost no extra language switches.
+- Table metadata, columns and choice values do **not** use impersonation – they stay on the fast
+  metadata path.
 
 ## Local development
 
 ```bash
 cd src/D365TranslationTool
 npm install
+npm run lint       # eslint
 npm run build      # tsc (type-check) + vite build → dist/
 ```
 
 To test in the real Power Platform ToolBox: enable debug mode in the PPTB settings and load the project
 directory (the one containing `package.json`) via the debug menu.
 
+> When loaded this way PPTB shows the publisher as "Locally Developed Tool" – that is PPTB's label for
+> debug-loaded tools, not a manifest value. The `author` from `package.json` is shown when the tool is
+> installed via npm.
+
 ## Usage
 
 1. Select a Dataverse connection in PPTB.
-2. Pick a target language (top right). Only installed languages are offered; the base language is
-   excluded as a target.
-3. Select a table (or a global choice) on the left.
-4. Edit the "Name Selected Language" column across the tabs (Columns / Forms / Sections / Form fields /
-   Choice values).
-5. Click **Save & Publish**.
+2. The target language (top right) defaults to **your Dynamics UI language**. Every installed language is
+   offered, **including the organization's base language** (marked "(base language)") – picking it edits
+   the base-language labels directly. The header shows the direction *base → target*.
+3. Select a table (or a global choice) on the left. The **All / Editable** pill filters out managed
+   (read-only) items; managed items are muted and carry a lock icon.
+4. Work through the tabs — **Meta Data** (display name, plural name, description), **Columns**,
+   **Options** (choice values, grouped per option set), **Views** (view names), **Forms** (form names),
+   and **Tabs** / **Sections** / **Form fields** (grouped per form). Edit the "Selected Language" column.
+   Per grid you can filter to *Only open* / *Only changed* rows, and copy the base-language value over
+   with the copy button.
+5. Click **Save & Publish** (top right). The badge next to it counts unsaved edits; the result is
+   reported as a toast.
 
 ## Previous implementations
 
