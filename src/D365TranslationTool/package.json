@@ -1,21 +1,26 @@
 {
     "name": "@schunk-bsc/d365-translation-tool",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "type": "module",
     "displayName": "D365 Translation",
     "description": "Translate tables, columns, forms, sections, form fields and choice values in Dynamics 365 Customer Engagement / Dataverse.",
+    "author": "Alexander Schunk, SCHUNK-bsc",
     "contributors": [
         {
-            "name": "Schunk"
+            "name": "Alexander Schunk",
+            "url": "https://www.schunk-bsc.com"
         }
     ],
     "license": "MIT",
     "configurations": {
-        "repository": "https://dev.azure.com/schunk-bsc/D365%20Tools/_git/D365%20Translation"
+        "repository": "https://dev.azure.com/schunk-bsc/D365%20Tools/_git/D365%20Translation",
+        "website": "https://www.schunk-bsc.com",
+        "readmeUrl": "TODO: set a reachable raw README URL after the Azure DevOps to Git migration"
     },
     "main": "index.html",
     "icon": "icons/tool.svg",
     "features": {
+        "multiConnection": "none",
         "minAPI": "1.2.0"
     },
     "engines": {
