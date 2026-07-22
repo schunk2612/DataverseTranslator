@@ -76,7 +76,7 @@ export function TopBar({ connection }: TopBarProps) {
           <LocalLanguageRegular />
         </span>
         <Text weight="semibold" size={500}>
-          D365 Translation
+          Dataverse Translator
         </Text>
       </div>
 

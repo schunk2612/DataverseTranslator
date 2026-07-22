@@ -4,7 +4,7 @@ import { TranslationProvider } from "./context/TranslationContext";
 import { useThemeMode } from "./hooks/useThemeMode";
 import { APP_TOASTER_ID } from "./toaster";
 
-/** Root component of the D365 Translation PPTB tool. */
+/** Root component of the Dataverse Translator PPTB tool. */
 export default function App() {
   const mode = useThemeMode();
 

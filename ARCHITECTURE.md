@@ -1,4 +1,4 @@
-# D365 Translation – Architecture & design notes
+# Dataverse Translator – Architecture & design notes
 
 This document captures the architecture, the translation load/save mechanics, and the hard-won
 decisions/gotchas behind them. Much of this ("why it works this way") is not obvious from the code
@@ -11,7 +11,7 @@ metadata: table & column display names, form/view names, form tab/section/field 
 (label + description) and option-set display names.
 
 - **Stack:** React 18 + TypeScript + Vite. UI: Fluent UI React v9.
-- **Single project:** `src/D365TranslationTool` (no backend). Earlier iterations (ASP.NET Core API +
+- **Single project:** `src/DataverseTranslator` (no backend). Earlier iterations (ASP.NET Core API +
   React; an `ExportTranslation` spike) were dropped — see git history / README "Previous implementations".
 - **PPTB host provides** two globals: `window.toolboxAPI` (active connection, events) and
   `window.dataverseAPI` (CRUD, metadata, options, `execute`, publish). Types from `@pptb/types`.
@@ -176,7 +176,7 @@ publish only if there were no errors.
 
 - Branches: `main` and `dev`, both protected by a min-1-reviewer PR policy (votes reset on push).
 - Flow: create a feature branch → open a PR against **`dev`**.
-- Verify every change before pushing: `cd src/D365TranslationTool && npm run lint && npm run build`
+- Verify every change before pushing: `cd src/DataverseTranslator && npm run lint && npm run build`
   (`tsc` runs as part of `build`).
 
 ## Open items / future optimizations

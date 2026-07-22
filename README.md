@@ -1,4 +1,4 @@
-# D365 Translation
+# Dataverse Translator
 
 A tool for the [Power Platform ToolBox (PPTB)](https://powerplatformtoolbox.com) to translate table
 metadata, columns, choice (option set) values, view and form names, and form tab/section/field labels in
@@ -19,10 +19,10 @@ sandboxed iframe. The host exposes two global APIs:
 - `window.dataverseAPI` – CRUD, metadata, choice values, custom actions/functions and publishing against
   the active connection.
 
-The whole tool lives in a single project: `src/D365TranslationTool` (no separate backend).
+The whole tool lives in a single project: `src/DataverseTranslator` (no separate backend).
 
 ```
-src/D365TranslationTool/
+src/DataverseTranslator/
   package.json                 PPTB manifest (name, displayName, author, icon, features, configurations)
   vite.config.ts               IIFE build + HTML tweak for PPTB
   src/
@@ -69,7 +69,7 @@ merges the result. Writing works the same way. Consequences to be aware of:
 ## Local development
 
 ```bash
-cd src/D365TranslationTool
+cd src/DataverseTranslator
 npm install
 npm run lint       # eslint
 npm run build      # tsc (type-check) + vite build → dist/
