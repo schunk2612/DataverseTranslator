@@ -12,10 +12,14 @@
         }
     ],
     "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/schunk2612/DataverseTranslator.git"
+    },
     "configurations": {
-        "repository": "https://dev.azure.com/schunk-bsc/D365%20Tools/_git/Dataverse%20Translator",
+        "repository": "https://github.com/schunk2612/DataverseTranslator",
         "website": "https://www.schunk-bsc.com",
-        "readmeUrl": "TODO: set a reachable raw README URL after the Azure DevOps to Git migration"
+        "readmeUrl": "https://raw.githubusercontent.com/schunk2612/DataverseTranslator/main/README.md"
     },
     "main": "index.html",
     "icon": "icons/tool.svg",
@@ -31,7 +35,8 @@
         "dev": "vite",
         "preview": "vite preview",
         "watch": "vite build --watch",
-        "lint": "eslint src"
+        "lint": "eslint src",
+        "validate": "pptb-validate"
     },
     "dependencies": {
         "@fluentui/react-components": "^9.54.0",
