@@ -187,11 +187,12 @@ The tool's `package.json` **is** the PPTB manifest.
   `useThemeMode` does) instead of raising it.
 - Validate with `node node_modules/@pptb/types/bin/pptb-validate.js` (URL reachability checks are on by
   default; `--skip-url-checks` to skip them). Rules live in `node_modules/@pptb/types/lib/validate.js`.
-- **Two validator errors are currently expected and accepted** (internal distribution): 
-  `configurations.repository` "not accessible" (private Azure DevOps repo — anonymous HEAD fails) and
-  `configurations.readmeUrl` "not accessible" (deliberate TODO placeholder). Both are URL-reachability
-  only, affect just the in-app doc/repo links, and do not block installation. Everything else validates
-  clean, with no warnings.
+- `configurations.repository` and `configurations.readmeUrl` point at the public GitHub repo
+  (`github.com/schunk2612/DataverseTranslator`, README via `raw.githubusercontent.com/.../main/README.md`).
+  The validator does a real anonymous HEAD on both, so the repo must stay **public** and the README must
+  stay at the repo root on `main`. `readmeUrl` must never be a `github.com` URL — the validator rejects
+  that domain outright.
+- A `LICENSE` file (MIT) sits at the repo root, matching the `license` field.
 
 Handing the tool to a tester/customer:
 - **Debug folder (verified):** a folder containing only `package.json` + `dist/` is enough. Enable debug
@@ -213,7 +214,8 @@ Handing the tool to a tester/customer:
 - Bundle >500 kB warning (~674 kB after the UI redesign added dark theme, toasts, progress/badges/filters).
   IIFE build with `inlineDynamicImports` prevents route splitting; revisit if size becomes a problem.
 - Consider persisting the "Editable/All" toggle, the remembered target language and the grid filter mode.
-- **After the Azure DevOps → Git migration (prerequisite for the marketplace):** point
-  `configurations.repository` at the new Git URL and replace the `configurations.readmeUrl` TODO
-  placeholder with a reachable **raw** README URL (must not be on `github.com` — use
-  `raw.githubusercontent.com` or another reachable host), until `pptb-validate` passes without errors.
+- **Store submission (in progress).** Process: `npm run build` + `npm run validate` clean →
+  `npm publish --access public` → submit at powerplatformtoolbox.com/submit-tool (login required; the
+  form asks for npm package name, display name, description, GitHub repo URL and tags) → automated
+  validation → manual review by the PPTB team. Remaining step: push the history to the public GitHub
+  repo so `readmeUrl` resolves, then re-run the validator.
