@@ -1,6 +1,6 @@
 {
     "name": "@schunk-bsc/dataverse-translator",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "type": "module",
     "displayName": "Dataverse Translator",
     "description": "Translate tables, columns, forms, sections, form fields and choice values in Dynamics 365 Customer Engagement / Dataverse.",
@@ -36,7 +36,8 @@
         "preview": "vite preview",
         "watch": "vite build --watch",
         "lint": "eslint src",
-        "validate": "pptb-validate"
+        "validate": "pptb-validate",
+        "finalize-package": "npm run build && npm shrinkwrap"
     },
     "dependencies": {
         "@fluentui/react-components": "^9.54.0",
@@ -56,6 +57,7 @@
         "vite": "^7.1.11"
     },
     "files": [
-        "dist"
+        "dist",
+        "npm-shrinkwrap.json"
     ]
 }
