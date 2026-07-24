@@ -1,106 +1,93 @@
 # Dataverse Translator
 
-A tool for the [Power Platform ToolBox (PPTB)](https://powerplatformtoolbox.com) to translate table
-metadata, columns, choice (option set) values, view and form names, and form tab/section/field labels in
-Dynamics 365 Customer Engagement / Dataverse.
+Translate Dynamics 365 Customer Engagement / Dataverse metadata — tables, columns, choice values, view
+and form names, and form tab/section/field labels — from a single grid inside the
+[Power Platform ToolBox (PPTB)](https://powerplatformtoolbox.com).
 
-> For the design rationale and the non-obvious Dataverse/PPTB gotchas (how form labels and names are
-> loaded via language impersonation, the metadata vs. form-XML split, the `MergeLabels` pitfall, etc.),
-> see [ARCHITECTURE.md](ARCHITECTURE.md).
+No solution exports, no spreadsheet round-trips: pick a table, pick a target language, type the
+translations, hit **Save & Publish**.
 
-## Architecture
+![Translating form field labels, grouped per form](https://raw.githubusercontent.com/schunk2612/DataverseTranslator/main/docs/screenshot-form-fields.png)
 
-PPTB tools are plain web apps (React + TypeScript + Vite) that the PPTB host (Electron) loads in a
-sandboxed iframe. The host exposes two global APIs:
+## What it translates
 
-- `window.toolboxAPI` – the active Dataverse connection (`connections.getActiveConnection()`), platform
-  events and the current UI theme. **Connection management is entirely handled by PPTB** – this tool has
-  no connection UI.
-- `window.dataverseAPI` – CRUD, metadata, choice values, custom actions/functions and publishing against
-  the active connection.
+| Tab | Contents |
+| --- | --- |
+| **Meta Data** | Table display name, plural name, description |
+| **Columns** | Column display names |
+| **Options** | Choice (option set) values — label *and* description, grouped per option set |
+| **Views** | View names |
+| **Forms** | Form names |
+| **Tabs** / **Sections** / **Form fields** | Form labels, grouped per form |
 
-The whole tool lives in a single project: `src/DataverseTranslator` (no separate backend).
+Global choices are translated too — they live in their own section of the left-hand tree, alongside the
+tables.
 
-```
-src/DataverseTranslator/
-  package.json                 PPTB manifest (name, displayName, author, icon, features, configurations)
-  vite.config.ts               IIFE build + HTML tweak for PPTB
-  src/
-    services/
-      dataverseService.ts        Bundles the window.dataverseAPI calls (languages, tables, choices,
-                                  loading/saving/publishing translations)
-      formTranslationService.ts  Reads/writes form & view names and form labels via language impersonation
-      formXmlLabelService.ts     Parses/updates tab/section/field labels in the form XML (DOMParser)
-      labelHelper.ts             Reads/builds multi-language label objects
-      lcidLanguageNames.ts       Maps LCIDs to human-readable language names
-    hooks/
-      useConnection.ts           Reads the active PPTB connection, reacts to connection events
-      useThemeMode.ts            Resolves the light/dark theme from the PPTB host
-    context/TranslationContext.tsx  Selection (table/choice), target language, unsaved edits
-    toaster.ts                   Shared toaster id used for save feedback
-    components/                  Fluent UI React v9 UI (explorer tree, language selector, context header
-                                  with progress, tabbed translation grids, save & publish action)
-```
+## Features
 
-The UI follows the PPTB host's **light/dark theme** and is styled with Fluent UI tokens throughout.
+- **Side-by-side editing.** Every row shows the base-language value next to an input for the selected
+  language, with a copy button to carry the base value over as a starting point.
+- **Any installed language.** The target language selector offers every language installed in the
+  environment, including the organization's base language — picking it edits the base labels directly.
+  It defaults to your own Dynamics UI language.
+- **See what is left.** A progress bar shows how much of the selected table is translated, each tab
+  carries a count, and per grid you can filter to *Only open* or *Only changed* rows.
+- **Managed items are protected.** The **All / Editable** pill hides non-customizable items; under
+  *All* they stay visible but muted, carry a lock icon and are read-only, so a managed table cannot be
+  edited by accident.
+- **Follows your theme.** Light and dark mode follow the PPTB host.
 
-## How form translations work (important)
+![Translating column display names](https://raw.githubusercontent.com/schunk2612/DataverseTranslator/main/docs/screenshot-columns.png)
 
-Table metadata, column and choice-value translations come from the Dataverse **metadata**, whose
-`LocalizedLabels` contain every installed language at once – simple and fast.
+## Installation
 
-Form and view **names** (`systemform.name`, `savedquery.name`) and form tab/section/field **labels** are
-different. `systemform.formxml` only ever returns the labels resolved to the **calling user's UI
-language**, those `name` fields are localized per user language as well, and `RetrieveLocLabels`
-explicitly does not support form elements. So there is no API that returns all languages at once.
+Install **Dataverse Translator** from within Power Platform ToolBox and open it with an active
+Dataverse connection. Connection management is handled entirely by PPTB — the tool has no connection
+UI of its own and uses whichever connection is active.
 
-This tool uses the same technique as XrmToolBox's *Easy Translator*: it temporarily switches the
-connected user's language (`usersettings`), re-reads everything for the base and target language, and
-merges the result. Writing works the same way. Consequences to be aware of:
+## Usage
 
-- The connected user's UI language is **temporarily changed** during such a load/save and restored
-  afterwards. Avoid running the tool while actively working in the same Dynamics session in another tab.
-- There is a short delay (~2s per language) after each switch, so loading/saving these is noticeably
-  slower than columns/choices. Names and form labels are read in a *single* impersonation pass, so the
-  names cost no extra language switches.
-- Table metadata, columns and choice values do **not** use impersonation – they stay on the fast
-  metadata path.
+1. Select a Dataverse connection in PPTB.
+2. Choose the **target language** in the top right. The header shows the direction *base → target*.
+3. Pick a table — or a global choice — from the tree on the left. Use the search box or the
+   **All / Editable** pill to narrow the list.
+4. Work through the tabs and fill in the **Name Selected Language** column. Filter to *Only open* rows
+   to focus on what is still missing.
+5. Click **Save & Publish**. The badge counts unsaved edits; the result is reported as a toast.
 
-## Local development
+## Good to know: form and view translations are slower
+
+Table metadata, columns and choice values come from the Dataverse metadata, which carries every
+installed language at once — these load and save quickly.
+
+Form and view **names** and form tab/section/field **labels** are different: the Dataverse APIs only
+ever return them in the *calling user's* UI language, and there is no API that returns all languages at
+once. Like XrmToolBox's *Easy Translator*, this tool works around that by temporarily switching the
+connected user's UI language while reading and writing them, then restoring it. In practice:
+
+- Your Dynamics UI language is **changed for a few seconds** during such a load or save. Avoid working
+  in the same Dynamics session in another tab while it runs.
+- Expect a short delay (~2s per language). Names and form labels are read in a single pass, so the
+  names cost no extra time.
+
+## Development
 
 ```bash
 cd src/DataverseTranslator
 npm install
 npm run lint       # eslint
 npm run build      # tsc (type-check) + vite build → dist/
+npm run validate   # pptb-validate against the PPTB review rules
 ```
 
-To test in the real Power Platform ToolBox: enable debug mode in the PPTB settings and load the project
-directory (the one containing `package.json`) via the debug menu.
+To test against the real Power Platform ToolBox, enable debug mode in the PPTB settings and load the
+`src/DataverseTranslator` directory (the one containing `package.json`) via the debug menu. PPTB shows
+debug-loaded tools as "Locally Developed Tool" — that is PPTB's label, not a manifest value.
 
-> When loaded this way PPTB shows the publisher as "Locally Developed Tool" – that is PPTB's label for
-> debug-loaded tools, not a manifest value. The `author` from `package.json` is shown when the tool is
-> installed via npm.
+For the design rationale and the non-obvious Dataverse/PPTB details — the metadata vs. form-XML split,
+the language-impersonation mechanics, the `MergeLabels` pitfall and other hard-won gotchas — see
+[ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Usage
+## License
 
-1. Select a Dataverse connection in PPTB.
-2. The target language (top right) defaults to **your Dynamics UI language**. Every installed language is
-   offered, **including the organization's base language** (marked "(base language)") – picking it edits
-   the base-language labels directly. The header shows the direction *base → target*.
-3. Select a table (or a global choice) on the left. The **All / Editable** pill filters out managed
-   (read-only) items; managed items are muted and carry a lock icon.
-4. Work through the tabs — **Meta Data** (display name, plural name, description), **Columns**,
-   **Options** (choice values, grouped per option set), **Views** (view names), **Forms** (form names),
-   and **Tabs** / **Sections** / **Form fields** (grouped per form). Edit the "Selected Language" column.
-   Per grid you can filter to *Only open* / *Only changed* rows, and copy the base-language value over
-   with the copy button.
-5. Click **Save & Publish** (top right). The badge next to it counts unsaved edits; the result is
-   reported as a toast.
-
-## Previous implementations
-
-Earlier iterations existed as a separate ASP.NET Core API + React app, and a spike that tried
-`ExportTranslation`/`ImportTranslation` for forms. The former was dropped in favour of the PPTB
-integration; the latter was dropped because `ExportTranslation` does not expose out-of-the-box form tab
-labels either. See the git history for details.
+MIT — see [LICENSE](./LICENSE).
