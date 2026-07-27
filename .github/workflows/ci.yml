@@ -1,0 +1,39 @@
+name: CI
+
+# Läuft bei jedem Pull Request gegen main oder dev. Direkte Pushes auf diese
+# Branches sind durch die Branch-Protection ohnehin gesperrt, daher genügt der
+# PR-Trigger als Gate.
+on:
+  pull_request:
+    branches: [main, dev]
+
+# Ältere, noch laufende Läufe desselben PR abbrechen, wenn neu gepusht wird.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/DataverseTranslator
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: src/DataverseTranslator/npm-shrinkwrap.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
