@@ -9,3 +9,5 @@
 
 # Local secrets
 **/.env.local
+# npm auth tokens live in .npmrc — never commit one (publish tokens, registry creds)
+**/.npmrc
