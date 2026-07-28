@@ -6,11 +6,26 @@ import type {
   NameTranslationItemDto,
   OptionSetValueTranslationItemDto,
   SaveTranslationsResultDto,
+  TableMetadataDto,
   TableMetadataField,
   TableMetadataSaveItem,
   TranslationSetDto,
 } from "../types/translation";
 import { columnKey, formLabelKey, nameTranslationKey, optionSetValueKey } from "../types/translationKeys";
+
+/** The loaded (server) target value for a table-metadata field, used to detect a revert to the original. */
+function loadedMetadataValue(metadata: TableMetadataDto | undefined, field: TableMetadataField): string | undefined {
+  switch (field) {
+    case "displayName":
+      return metadata?.translatedDisplayName;
+    case "displayCollectionName":
+      return metadata?.translatedCollectionName;
+    case "description":
+      return metadata?.translatedDescription;
+    default:
+      return undefined;
+  }
+}
 
 /** What is currently selected in the explorer tree: a table, or a single global option set. */
 export type TranslationSelection =
@@ -159,14 +174,30 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
     [selection, loadTranslations],
   );
 
+  // Editing to a value that equals the loaded original removes the dirty entry instead of adding one, so
+  // reverting a field brings the unsaved count back down (and keeps no-op edits out of the save request).
   const editColumn = useCallback((item: ColumnTranslationItemDto, text: string) => {
-    setDirtyColumns((prev) => new Map(prev).set(columnKey(item), text));
+    setDirtyColumns((prev) => {
+      const next = new Map(prev);
+      if (text === item.translatedLabel) {
+        next.delete(columnKey(item));
+      } else {
+        next.set(columnKey(item), text);
+      }
+      return next;
+    });
   }, []);
 
   const editFormLabel = useCallback((item: FormLabelTranslationItemDto, text: string) => {
-    setDirtyFormLabels((prev) =>
-      new Map(prev).set(formLabelKey(item), { formId: item.formId, objectId: item.objectId, text }),
-    );
+    setDirtyFormLabels((prev) => {
+      const next = new Map(prev);
+      if (text === item.translatedLabel) {
+        next.delete(formLabelKey(item));
+      } else {
+        next.set(formLabelKey(item), { formId: item.formId, objectId: item.objectId, text });
+      }
+      return next;
+    });
   }, []);
 
   const upsertOptionSetValue = useCallback(
@@ -174,15 +205,25 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
       setDirtyOptionSetValues((prev) => {
         const key = optionSetValueKey(item);
         const existing = prev.get(key);
-        return new Map(prev).set(key, {
-          optionSetName: item.optionSetName,
-          entityLogicalName: item.entityLogicalName,
-          attributeLogicalName: item.attributeLogicalName,
-          optionValue: item.optionValue,
-          label: existing?.label,
-          description: existing?.description,
-          ...patch,
-        });
+        const mergedLabel = "label" in patch ? patch.label : existing?.label;
+        const mergedDescription = "description" in patch ? patch.description : existing?.description;
+        // A field back at its loaded value counts as unchanged; when both are unchanged, drop the entry.
+        const label = mergedLabel === item.translatedLabel ? undefined : mergedLabel;
+        const description = mergedDescription === item.translatedDescription ? undefined : mergedDescription;
+        const next = new Map(prev);
+        if (label === undefined && description === undefined) {
+          next.delete(key);
+        } else {
+          next.set(key, {
+            optionSetName: item.optionSetName,
+            entityLogicalName: item.entityLogicalName,
+            attributeLogicalName: item.attributeLogicalName,
+            optionValue: item.optionValue,
+            label,
+            description,
+          });
+        }
+        return next;
       });
     },
     [],
@@ -215,7 +256,11 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
     [dirtyOptionSetValues],
   );
 
-  const editOptionSetDisplayName = useCallback((text: string) => setDirtyOptionSetDisplayName(text), []);
+  const editOptionSetDisplayName = useCallback(
+    (text: string) =>
+      setDirtyOptionSetDisplayName(text === translationSet?.optionSetHeader?.translatedDisplayName ? undefined : text),
+    [translationSet],
+  );
 
   const getOptionSetDisplayName = useCallback(
     (fallback: string) => dirtyOptionSetDisplayName ?? fallback,
@@ -224,8 +269,16 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
 
   const editTableMetadata = useCallback(
     (field: TableMetadataField, text: string) =>
-      setDirtyTableMetadata((prev) => ({ ...prev, [field]: text })),
-    [],
+      setDirtyTableMetadata((prev) => {
+        const next = { ...prev };
+        if (text === loadedMetadataValue(translationSet?.tableMetadata, field)) {
+          delete next[field];
+        } else {
+          next[field] = text;
+        }
+        return next;
+      }),
+    [translationSet],
   );
 
   const getTableMetadataValue = useCallback(
@@ -234,9 +287,15 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
   );
 
   const editRecordName = useCallback((item: NameTranslationItemDto, text: string) => {
-    setDirtyRecordNames((prev) =>
-      new Map(prev).set(nameTranslationKey(item), { entitySet: item.entitySet, recordId: item.recordId, text }),
-    );
+    setDirtyRecordNames((prev) => {
+      const next = new Map(prev);
+      if (text === item.translatedLabel) {
+        next.delete(nameTranslationKey(item));
+      } else {
+        next.set(nameTranslationKey(item), { entitySet: item.entitySet, recordId: item.recordId, text });
+      }
+      return next;
+    });
   }, []);
 
   const getRecordName = useCallback(
