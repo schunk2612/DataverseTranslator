@@ -1,6 +1,6 @@
 {
     "name": "@schunk-bsc/dataverse-translator",
-    "version": "1.0.1",
+    "version": "1.1.0",
     "type": "module",
     "displayName": "Dataverse Translator",
     "description": "Translate tables, columns, forms, sections, form fields and choice values in Dynamics 365 Customer Engagement / Dataverse.",
